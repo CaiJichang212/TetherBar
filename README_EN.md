@@ -1,4 +1,5 @@
 <div align="center">
+  <img src="./Packaging/AppIcon.png" width="96" height="96" alt="Android-USB-Mac Icon" />
   <h1>Android-USB-Mac</h1>
   <p>
     <strong>Pure user-space macOS menu bar app for Android USB tethering (RNDIS &amp; CDC-NCM) — zero kext, zero SIP changes, clean TUN VPN coexistence.</strong>
@@ -12,7 +13,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/releases"><img src="https://img.shields.io/badge/Version-v1.0-blue?style=flat-square" alt="Version" /></a>
+    <a href="https://github.com/CaiJichang212/Android-USB-Mac/releases"><img src="https://img.shields.io/badge/Version-v1.0.1-blue?style=flat-square" alt="Version" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License" /></a>
     <a href="https://github.com/CaiJichang212/Android-USB-Mac/actions/workflows/ci.yml"><img src="https://github.com/CaiJichang212/Android-USB-Mac/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <img src="https://img.shields.io/badge/macOS-15.0%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 15.0+" />

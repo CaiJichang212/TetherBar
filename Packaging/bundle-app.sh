@@ -138,6 +138,12 @@ chmod 755 "${APP_PATH}/Contents/MacOS/AndroidUSBMacApp"
 cp "${INFO_PLIST}" "${APP_PATH}/Contents/Info.plist"
 chmod 644 "${APP_PATH}/Contents/Info.plist"
 
+ICON_ICNS="${SCRIPT_DIR}/AppIcon.icns"
+if [[ -f "${ICON_ICNS}" ]]; then
+    cp "${ICON_ICNS}" "${APP_PATH}/Contents/Resources/AppIcon.icns"
+    chmod 644 "${APP_PATH}/Contents/Resources/AppIcon.icns"
+fi
+
 if [[ -n "${APP_VERSION}" ]]; then
     echo "==> Setting CFBundleShortVersionString to ${APP_VERSION}"
     /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${APP_VERSION}" "${APP_PATH}/Contents/Info.plist"
