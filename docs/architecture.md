@@ -2,8 +2,8 @@
 
 - **版本**：v1.0
 - **日期**：2026-12-19
-- **对应需求文档**：[requirements.md](file:///Users/lzc/TNTprojectZ/AprojectZ/project1219/docs/requirements.md)（v1.0）
-- **参考调研报告**：[Android-USB-Mac_调研报告.md](file:///Users/lzc/TNTprojectZ/AprojectZ/project1219/docs/Android-USB-Mac_调研报告.md)
+- **对应需求文档**：[requirements.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/requirements.md)（v1.0）
+- **参考调研报告**：[Android-USB-Mac_调研报告.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/Android-USB-Mac_调研报告.md)
 - **目标平台**：MacBook Air M4（macOS 15.3，`arm64`） + OPPO Find X9 Pro（ColorOS）
 
 ---
@@ -256,7 +256,7 @@ stateDiagram-v2
 ## 八、工程目录结构与模块边界
 
 ```text
-project1219/
+Android-USB-Mac/
 ├── docs/
 │   ├── requirements.md                  # 已确认需求文档 (v1.0)
 │   ├── architecture.md                  # 本技术架构设计文档 (v1.0)
