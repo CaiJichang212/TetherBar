@@ -162,6 +162,15 @@ public final class HelperIPCServer: @unchecked Sendable {
                 continue
             }
 
+            var noSigPipe: Int32 = 1
+            _ = Darwin.setsockopt(
+                clientFD,
+                SOL_SOCKET,
+                SO_NOSIGPIPE,
+                &noSigPipe,
+                socklen_t(MemoryLayout<Int32>.size)
+            )
+
             setNonBlocking(clientFD)
             let readSource = DispatchSource.makeReadSource(fileDescriptor: clientFD, queue: queue)
             let session = ClientSession(fd: clientFD, uid: peerUID, readSource: readSource)

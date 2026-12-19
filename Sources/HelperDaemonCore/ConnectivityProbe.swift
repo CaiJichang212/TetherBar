@@ -126,27 +126,34 @@ public enum ConnectivityProbe {
                 }
                 guard utunNames.contains(ifName) else { return false }
 
-                // Parse RTA_DST and RTA_NETMASK sockaddrs after rt_msghdr2.
-                let saBase = offset + MemoryLayout<rt_msghdr2>.size
-                var saOffset = saBase
+                // Parse RTA_DST and compressed XNU RTA_NETMASK sockaddrs after rt_msghdr2.
+                let msgEnd = offset + msgLen
+                var saOffset = offset + MemoryLayout<rt_msghdr2>.size
                 var dstIP: UInt32?
                 var netmask: UInt32?
 
                 for bit in 0..<8 {
                     let flag = Int32(1 << bit)
                     guard (hdr.rtm_addrs & flag) != 0 else { continue }
-                    guard saOffset + MemoryLayout<sockaddr>.size <= offset + msgLen else { break }
-                    let sa = base.advanced(by: saOffset).assumingMemoryBound(to: sockaddr.self)
-                    let saLen = Int(sa.pointee.sa_len)
+                    guard saOffset + 2 <= msgEnd else { break }
+                    let saLen = Int(raw[saOffset])
+                    let saFamily = raw[saOffset + 1]
                     let alignedLen = saLen > 0 ? ((saLen + 3) & ~3) : MemoryLayout<UInt32>.size
 
-                    if sa.pointee.sa_family == UInt8(AF_INET), saOffset + MemoryLayout<sockaddr_in>.size <= offset + msgLen {
-                        let sin = base.advanced(by: saOffset).assumingMemoryBound(to: sockaddr_in.self).pointee
-                        if flag == RTAX_DST_BIT {
-                            dstIP = UInt32(bigEndian: sin.sin_addr.s_addr)
-                        } else if flag == RTAX_NETMASK_BIT {
-                            netmask = UInt32(bigEndian: sin.sin_addr.s_addr)
+                    if flag == RTAX_DST_BIT {
+                        if saFamily == UInt8(AF_INET), saLen >= 8, saOffset + 8 <= msgEnd {
+                            dstIP = (UInt32(raw[saOffset + 4]) << 24)
+                                | (UInt32(raw[saOffset + 5]) << 16)
+                                | (UInt32(raw[saOffset + 6]) << 8)
+                                | UInt32(raw[saOffset + 7])
                         }
+                    } else if flag == RTAX_NETMASK_BIT {
+                        let sliceEnd = min(saOffset + max(saLen, 1), msgEnd)
+                        let slice = UnsafeBufferPointer(
+                            start: raw.baseAddress?.advanced(by: saOffset).assumingMemoryBound(to: UInt8.self),
+                            count: sliceEnd - saOffset
+                        )
+                        netmask = decodeBSDNetmask(from: slice)
                     }
                     saOffset += alignedLen
                 }
@@ -165,6 +172,24 @@ public enum ConnectivityProbe {
 
     private static let RTAX_DST_BIT: Int32 = 1 << 0
     private static let RTAX_NETMASK_BIT: Int32 = 1 << 2
+
+    /// Decodes a BSD/XNU compressed `RTA_NETMASK` sockaddr (where `sa_len` may be 5..8 and
+    /// `sa_family` is commonly 255 or 0, with trailing zero octets omitted).
+    public static func decodeBSDNetmask(from saBytes: UnsafeBufferPointer<UInt8>) -> UInt32 {
+        guard !saBytes.isEmpty else { return 0 }
+        let saLen = Int(saBytes[0])
+        guard saLen > 4 else { return 0 }
+        let available = min(saLen - 4, 4, max(saBytes.count - 4, 0))
+        var result: UInt32 = 0
+        for i in 0..<available {
+            result |= UInt32(saBytes[4 + i]) << UInt32(24 - i * 8)
+        }
+        return result
+    }
+
+    public static func decodeBSDNetmask(from bytes: [UInt8]) -> UInt32 {
+        bytes.withUnsafeBufferPointer { decodeBSDNetmask(from: $0) }
+    }
 
     public static func isPublicSplitRoute(destination: UInt32, netmask: UInt32) -> Bool {
         // Common Mihomo / FlClash TUN split routes: 0.0.0.0/1, 128.0.0.0/1, 1.0.0.0/8, 2.0.0.0/7, etc.

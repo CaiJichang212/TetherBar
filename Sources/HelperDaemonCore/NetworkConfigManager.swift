@@ -192,7 +192,7 @@ public final class NetworkConfigManager: Sendable {
     public static let serviceDisplayName = "Android-USB-Mac"
     public static let pfAnchorName = "com.apple/com.androidusbmac"
     public static let pfIPv6BlockRule = "block return out quick inet6 from any to { 2000::/3, 64:ff9b::/96 }\n"
-    public static let defaultDHCPTimeoutSeconds: TimeInterval = 8.0
+    public static let defaultDHCPTimeoutSeconds: TimeInterval = 15.0
 
     private let commandRunner: any CommandRunning
     private let preferencesName: String
@@ -375,7 +375,8 @@ public final class NetworkConfigManager: Sendable {
               ) as? [String: Any],
               let addresses = ipv4Dict["Addresses"] as? [String],
               let firstIP = addresses.first,
-              !firstIP.isEmpty
+              !firstIP.isEmpty,
+              !firstIP.hasPrefix("169.254.")
         else {
             return nil
         }
@@ -606,20 +607,22 @@ public final class NetworkConfigManager: Sendable {
         SCPreferencesSynchronize(prefs)
     }
 
-    /// Waits for `configd` native DHCP completion on `State:/Network/Service/<UUID>/IPv4` (6s-8s).
+    /// Waits for `configd` native DHCP completion on `State:/Network/Service/<UUID>/IPv4` (up to 15s for cold OPPO handshake).
     public func waitForDHCP(
         serviceUUID: String,
         interfaceName: String,
         timeoutSeconds: TimeInterval = NetworkConfigManager.defaultDHCPTimeoutSeconds
     ) async throws -> DHCPState {
-        let deadline = Date().addingTimeInterval(timeoutSeconds)
+        let start = Date()
+        let deadline = start.addingTimeInterval(timeoutSeconds)
+        let nudgeAfter = min(timeoutSeconds * 0.7, 10.0)
         var didNudge = false
 
         while Date() < deadline {
             if let state = readDHCPState(serviceUUID: serviceUUID) {
                 return state
             }
-            if !didNudge && deadline.timeIntervalSinceNow <= timeoutSeconds / 2.0 {
+            if !didNudge && Date().timeIntervalSince(start) >= nudgeAfter {
                 didNudge = true
                 nudgeServiceDHCP(serviceUUID: serviceUUID)
             }

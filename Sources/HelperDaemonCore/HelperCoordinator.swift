@@ -150,6 +150,7 @@ public actor HelperCoordinator {
     public func start() {
         guard !isStarted else { return }
         isStarted = true
+        log("Starting HelperCoordinator")
 
         // 1. Startup orphan self-heal from state.json before accepting connections.
         performStartupSelfHeal()
@@ -171,7 +172,8 @@ public actor HelperCoordinator {
             }
         )
         self.ipcServer = ipc
-        _ = ipc.start()
+        let ipcStarted = ipc.start()
+        log("IPC server started=\(ipcStarted)")
 
         // 3. Register SCDynamicStore watcher for ServiceOrder / PrimaryInterface drift.
         startDynamicStoreWatcher()
@@ -202,6 +204,7 @@ public actor HelperCoordinator {
         )
         self.usbMonitor = monitor
         monitor.start()
+        log("USBDeviceMonitor started")
 
         // 5. Initial scan.
         handleTopologyChanged()
@@ -278,6 +281,7 @@ public actor HelperCoordinator {
         }
 
         activeDeviceKey = nil
+        log("Atomic teardown complete (unplugged=\(deviceUnplugged), recordCooldown=\(recordCooldown))")
         snapshot = ConnectionSnapshot(
             phase: .idle,
             primaryInterface: networkManager.readPrimaryInterface(),
@@ -404,6 +408,7 @@ public actor HelperCoordinator {
         let serial = cString(from: target.serial)
         let product = cString(from: target.product)
         let key = DeviceKey(serial: serial, locationID: target.location_id)
+        log("Candidate detected: product=\(product) vid=\(String(format: "0x%04x", target.vid)) pid=\(String(format: "0x%04x", target.pid)) ctrl=\(target.ctrl_interface) ncm=\(target.is_native_ncm_ecm)")
 
         if snapshot.phase == .connected {
             return
@@ -496,6 +501,7 @@ public actor HelperCoordinator {
         let hostIf = cString(from: outInfo.host_if)
         let bpfIf = cString(from: outInfo.bpf_if)
         let origSysctls = FakeSysctlSnapshot(cSnapshot: outInfo.original_sysctls)
+        log("RNDIS bridge started: hostIf=\(hostIf) bpfIf=\(bpfIf)")
 
         transition(to: .configuringNetwork)
         do {
@@ -505,6 +511,7 @@ public actor HelperCoordinator {
                 dnsPolicy: config.dnsPolicy
             )
             let pfToken = applyPFProtectionIfNeeded()
+            log("SCPreferences registered setID=\(setID) pfStatus=\(snapshot.pfAnchorStatus)")
             let state = HelperPersistedState(
                 registeredSetID: setID,
                 serviceOwnership: ownership,
@@ -551,6 +558,7 @@ public actor HelperCoordinator {
             : config.dnsPolicy.resolvedAddresses
         snapshot.primaryInterface = networkManager.readPrimaryInterface()
         snapshot.flClashTUNActive = ConnectivityProbe.isFlClashTUNActive()
+        log("Connected on \(interfaceName): ip=\(dhcp.ipv4Address) gw=\(dhcp.gatewayAddress ?? "nil") primary=\(snapshot.primaryInterface ?? "nil") flClash=\(snapshot.flClashTUNActive)")
         transition(to: .connected)
 
         // Check subnet overlap against active physical interfaces.
@@ -591,6 +599,7 @@ public actor HelperCoordinator {
     }
 
     private func handleSetupFailure(_ message: String) {
+        log("Setup failure: \(message)")
         snapshot.lastErrorMessage = message
         transition(to: .error)
         ipcServer?.broadcast(
@@ -602,6 +611,7 @@ public actor HelperCoordinator {
     }
 
     fileprivate func handleBridgeFatalError(code: Int32, reason: String) {
+        log("Bridge fatal error (\(code)): \(reason)")
         ipcServer?.broadcast(
             .warningRaised(
                 DiagnosticWarning(kind: .usbError, message: "RNDIS 数据面异常断开 (\(code)): \(reason)")
@@ -661,6 +671,15 @@ public actor HelperCoordinator {
             timestamp: now
         )
         ipcServer?.broadcast(.metricsUpdated(metrics))
+
+        let newPrimary = networkManager.readPrimaryInterface()
+        let newFlClash = ConnectivityProbe.isFlClashTUNActive()
+        if newPrimary != snapshot.primaryInterface || newFlClash != snapshot.flClashTUNActive {
+            snapshot.primaryInterface = newPrimary
+            snapshot.flClashTUNActive = newFlClash
+            snapshot.updatedAt = now
+            broadcastState()
+        }
     }
 
     // MARK: - SCDynamicStore Priority Drift Watcher
@@ -691,8 +710,17 @@ public actor HelperCoordinator {
     }
 
     fileprivate func handleDynamicStoreChanged() {
-        snapshot.primaryInterface = networkManager.readPrimaryInterface()
-        snapshot.flClashTUNActive = ConnectivityProbe.isFlClashTUNActive()
+        let previousPrimary = snapshot.primaryInterface
+        let previousFlClash = snapshot.flClashTUNActive
+        let newPrimary = networkManager.readPrimaryInterface()
+        let newFlClash = ConnectivityProbe.isFlClashTUNActive()
+
+        snapshot.primaryInterface = newPrimary
+        snapshot.flClashTUNActive = newFlClash
+        if newPrimary != previousPrimary || newFlClash != previousFlClash {
+            snapshot.updatedAt = Date()
+            broadcastState()
+        }
 
         guard snapshot.phase == .connected,
               config.keepHighestPriority,
@@ -746,6 +774,11 @@ public actor HelperCoordinator {
 
     private func broadcastState() {
         ipcServer?.broadcast(.stateChanged(snapshot))
+    }
+
+    private func log(_ message: String) {
+        fputs("[helper] \(message)\n", stderr)
+        fflush(stderr)
     }
 }
 

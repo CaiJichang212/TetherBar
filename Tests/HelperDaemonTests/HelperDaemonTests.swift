@@ -342,4 +342,19 @@ struct ConnectivityProbeTests {
         #expect(!ConnectivityProbe.isPublicSplitRoute(destination: 0xC0A8_0000, netmask: 0xFFFF_0000)) // 192.168.0.0/16
         #expect(!ConnectivityProbe.isPublicSplitRoute(destination: 0x0A00_0000, netmask: 0xFF00_0000)) // 10.0.0.0/8
     }
+
+    @Test("Compressed XNU RTA_NETMASK sockaddrs decode accurately")
+    func decodeCompressedXNUnetmask() {
+        let maskSlash8 = ConnectivityProbe.decodeBSDNetmask(from: [5, 255, 255, 255, 255])
+        let maskSlash7 = ConnectivityProbe.decodeBSDNetmask(from: [5, 255, 255, 255, 254])
+        let maskSlash16 = ConnectivityProbe.decodeBSDNetmask(from: [6, 0, 0, 0, 255, 255])
+        let maskZero = ConnectivityProbe.decodeBSDNetmask(from: [0, 0, 0, 0])
+
+        #expect(maskSlash8 == 0xFF00_0000)
+        #expect(maskSlash7 == 0xFE00_0000)
+        #expect(maskSlash16 == 0xFFFF_0000)
+        #expect(maskZero == 0)
+        #expect(ConnectivityProbe.isPublicSplitRoute(destination: 0x0100_0000, netmask: maskSlash8))
+        #expect(ConnectivityProbe.isPublicSplitRoute(destination: 0x0200_0000, netmask: maskSlash7))
+    }
 }
