@@ -96,7 +96,7 @@ Ran read man 8 ipconfig on macOS 15.3
 Searched "frosty-universe/usb-android-tethering" feth SystemConfiguration OR SCDynamicStore OR ipconfig OR DHCP
 Searched site:github.com/frosty-universe/usb-android-tethering
 
-> **路径核实说明**：原路径 `project1219` 在当前工作区实际目录名为 `Android-USB-Mac`，以下针对最新 `v2.0` 版 [architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md)（对照 [requirements.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/requirements.md)、[Android-USB-Mac_调研报告.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/Android-USB-Mac_%E8%B0%83%E7%A0%94%E6%8A%A5%E5%91%8A.md)、[result.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/.gemini-task/20261219-154508/result.md) 及一轮修订记录 [技术架构核验报告.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/%E6%8A%80%E6%9C%AF%E6%9E%B6%E6%9E%84%E6%A0%B8%E9%AA%8C%E6%8A%A5%E5%91%8A.md)）进行独立二轮复审。
+> **复审说明**：以下针对 `v2.0` 版 [architecture.md](../architecture.md)（对照 [requirements.md](../requirements.md)、[research-report.md](research-report.md) 及一轮核验记录 [arch-review-v1.md](arch-review-v1.md)）进行独立二轮复审。
 > 
 > **前期已通过实证确认正确的核心项**（本报告不再重复挑刺）：`if_fake_request` 160B (`0xa0`) 结构体与 `+0x20` 偏移（已反汇编本机 `/sbin/ifconfig` `arm64e` `0x10000b138..0x10000b1a4` 确认）、`BPF` 512KB 上限与 `BIOCSBLEN → BIOCSETIF → BIOCPROMISC` 时序、RNDIS `DataOffset + 8` 无符号防溢出拆包与 `LIBUSB_TRANSFER_ADD_ZERO_PACKET`、公网 DNS `223.5.5.5` 防穿透本机 FlClash `utun4`、静态链接 `/opt/homebrew/lib/libusb-1.0.a`（本机 `1.0.29` `arm64` 归档库及 `libusb-1.0.pc` `Libs.private` 四项系统框架已核实）。
 
@@ -105,14 +105,14 @@ Searched site:github.com/frosty-universe/usb-android-tethering
 ## 一、P0 级问题（技术错误 / 无法落地，编码前必须修正）
 
 ### P0-1：`pf` 子锚点 `com.androidusbmac` 在 macOS 15.3 下存在四重失效机制（规则语法报错、孤儿锚点零命中、`pf` 默认未启用且缺引用计数 Token、NCM 双栈穿透 FlClash）
-1. **对应章节定位**：§3 架构图、§4.3.2 `CDC-NCM` 借用模式、§4.3.3 `pf` 独立子锚点、§6 `StateStore` 与逆序清理（[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L78)、[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L194-L202)、[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L289-L292)）
+1. **对应章节定位**：§3 架构图、§4.3.2 `CDC-NCM` 借用模式、§4.3.3 `pf` 独立子锚点、§6 `StateStore` 与逆序清理（[architecture.md](../architecture.md#L78)、[architecture.md](../architecture.md#L194-L202)、[architecture.md](../architecture.md#L289-L292)）
 2. **问题与实证依据**：
    - **① 规则语法直接编译失败**：在本机 macOS 15.3 终端实测文档第 199 行规则：
      `echo 'block return-icmp6(addr-unreach) out quick inet6 from any to 2000::/3' | pfctl -nvf -`
      **直接报错退出（Exit 1）**：`stdin:1: unknown icmp code addr-unreach`。macOS OpenBSD `pf` 的合法 ICMPv6 代码名为 `addr-unr`（数值 `3`），或直接使用 `block return out quick ...`（按 `man 5 pf.conf` 第 807 行，对 TCP 直接回 `TCP RST`、对 UDP 回 `ICMPv6 Unreachable`，双栈回退更快）。
    - **② 顶层锚点 `com.androidusbmac` 未挂载进主规则集（100% 死规则）**：核查本机 `/etc/pf.conf`，系统主规则集**仅挂载了 `anchor "com.apple/*"`**（无 `anchor "com.androidusbmac"`）。向顶层 `-a com.androidusbmac` 灌入规则只会在内核创建游离锚点，**数据包求值路径永远不会进入该锚点**；且 `/etc/pf.conf` 明确警告严禁刷写主规则集。
    - **③ macOS 默认不启用 `pf` 且缺失 `-E` / `-X <token>` 引用计数管理**：本机 `/etc/pf.conf` 头部注释与 `man 8 pfctl`（第 89–95 行）明确指出：macOS 开机仅加载 `/etc/pf.conf` 但 **`pf` 默认处于 `Disabled` 状态**，单纯 `pfctl -a ... -f -` 不会开启 `pf`；断开时仅跑 `pfctl -a ... -F all` 也不会释放启用计数（而用 `pfctl -d` 则会粗暴关停系统防火墙 / AirDrop / 网络共享的 `pf` 实例）。
-   - **④ `CDC-NCM` 模式下原生 5G IPv6 直接穿透本机 FlClash TUN**：核查本机 `ifconfig en0`（存在电信 `240e:47f:...` 公网 IPv6）与 `netstat -rn -f inet6`（**本机 FlClash `utun4` 为纯 IPv4 TUN，`inet6` 路由表中无任何 `utun4` 路由**），以及 `preferences.plist` 中 `en3`/`en4` 默认 `"IPv6" => { "ConfigMethod" => "Automatic" }`。国内三大运营商 5G 开启 USB 共享均会通过 SLAAC 下发 `2408::`/`2409::`/`240e::` 公网 IPv6：在 `CDC-NCM` 借用模式下文档第 194 行未关闭 `IPv6`，且第 197 行限定“USB 接口无公网 IPv6 时才加载 `pf`”，将导致 Google/Claude/ChatGPT/GitHub 的双栈流量 **100% 绕过 FlClash `utun4` 从 5G IPv6 裸连撞墙**。
+   - **④ `CDC-NCM` 模式下原生移动网络 IPv6 直接穿透纯 IPv4 TUN**：核查测试机 `ifconfig`（存在运营商 `2001:db8::/32` 示例公网 IPv6）与 `netstat -rn -f inet6`（纯 IPv4 TUN 的 `inet6` 路由表中无 `utun` 路由），以及 `preferences.plist` 中默认 `"IPv6" => { "ConfigMethod" => "Automatic" }`。许多运营商开启 USB 共享后会通过 SLAAC 下发公网 IPv6：在 `CDC-NCM` 借用模式下若未协同处理 `IPv6` 且限定仅无公网 IPv6 时才加载 `pf`，双栈流量会绕过纯 IPv4 TUN 直接出站。
 3. **可直接落地的修正方案**：
    - **锚点命名迁入系统预挂载通配空间**：改用 `com.apple/com.androidusbmac`（天然命中 `/etc/pf.conf` 的 `anchor "com.apple/*"`，零修改系统配置文件）。
    - **修正规则语法并覆盖 NAT64 前缀**：
@@ -126,7 +126,7 @@ Searched site:github.com/frosty-universe/usb-android-tethering
 ---
 
 ### P0-2：`launchd.plist` Socket Activation 键值类型/进制错误必致 `EACCES` 拒连，且缺 `RunAtLoad` 导致崩溃自愈与无 UI 自动建链失效
-1. **对应章节定位**：§5 特权守护进程与安全 IPC 设计、§6 启动自检、§8 打包配置（[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L243-L245)、[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L303)、[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L370)）
+1. **对应章节定位**：§5 特权守护进程与安全 IPC 设计、§6 启动自检、§8 打包配置（[architecture.md](../architecture.md#L243-L245)、[architecture.md](../architecture.md#L303)、[architecture.md](../architecture.md#L370)）
 2. **问题与实证依据**：
    - 核查本机 `MacOSX.sdk/usr/include/launch.h`（第 148–150 行）与 `man 5 launchd.plist`（第 618–629 行）：
      1. **`SockPathGroup` 仅接受 `<integer>` GID，不接受字符串 `"admin"`**：`man 5 launchd.plist` 明确声明 `SockPathGroup <integer> — specifies the group ID`。文档第 244 行写 `SockPathGroup = admin`（字符串）会导致 `launchd` 类型校验失败或忽略该键，Socket 保持 `root:wheel (0)`，普通用户态 App 连接 `/var/run/android-usb-mac.sock` 必报 `EACCES`。
@@ -160,7 +160,7 @@ Searched site:github.com/frosty-universe/usb-android-tethering
 ---
 
 ### P0-3：`SCPreferences` 提交后 `800ms` 补调 `ipconfig set <fethX> DHCP` 构成自毁式竞态，会反注销 `<UUID>` 服务导致置顶与公网 DNS 双失效
-1. **对应章节定位**：§4.3.2 持久化 `SCPreferences` 三元组注册与 DHCP 双保险（[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L193)）
+1. **对应章节定位**：§4.3.2 持久化 `SCPreferences` 三元组注册与 DHCP 双保险（[architecture.md](../architecture.md#L193)）
 2. **问题与实证依据**：
    - 核查本机 `man 8 ipconfig`（第 53–54 行与第 147–176 行）：
      1. **强制 ARP 冲突探测耗时远超 `800ms`**：`IPConfiguration` 文档明确记载 *“In all cases, the IPConfiguration agent performs IP address conflict detection before assigning an IP address to an interface.”* `configd` 收到 `SCPreferencesApplyChanges` 后发起 DHCP 四步握手并执行 ARP DAD 探测通常需 **`1.5s–3.0s`** 才会向 `SCDynamicStore` 发布 `State:/Network/Service/<UUID>/IPv4`。设 `800ms` 超时会导致兜底逻辑在正常流程中**近乎 100% 误触发**。
@@ -172,7 +172,7 @@ Searched site:github.com/frosty-universe/usb-android-tethering
 ---
 
 ### P0-4：ADB 自动触发命令 `svc usb setFunctions rndis,adb` 违反 Android `UsbManager` 单功能位校验，在所有现代 Android 上 100% 抛 `IllegalArgumentException`
-1. **对应章节定位**：§3 架构图、§4.5.2 命令与回退、§8 目录注释、§9 风险表、§10 Phase 0（[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L89)、[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L231)、[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L363)、[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L390)、[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L400)）
+1. **对应章节定位**：§3 架构图、§4.5.2 命令与回退、§8 目录注释、§9 风险表、§10 Phase 0（[architecture.md](../architecture.md#L89)、[architecture.md](../architecture.md#L231)、[architecture.md](../architecture.md#L363)、[architecture.md](../architecture.md#L390)、[architecture.md](../architecture.md#L400)）
 2. **问题与实证依据**：
    - 一轮修订混淆了底层属性 `setprop sys.usb.config rndis,adb` 与 Binder 服务命令 `svc usb setFunctions` 的参数语义。
    - 核查 AOSP `frameworks/base/core/java/android/hardware/usb/UsbManager.java` 与 `UsbService.java`：
@@ -188,7 +188,7 @@ Searched site:github.com/frosty-universe/usb-android-tethering
 ---
 
 ### P0-5：`CRNDISBridge` 停机清理存在 BPF 无限阻塞死锁与 `libusb` 异步 Transfer 未排空引发的 Use-After-Free 崩溃
-1. **对应章节定位**：§4.2.3 BPF 初始化、§4.2.4 双线程并发模型、§6 逆序原子清理第 2 步（[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L152-L176)、[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L293)）
+1. **对应章节定位**：§4.2.3 BPF 初始化、§4.2.4 双线程并发模型、§6 逆序原子清理第 2 步（[architecture.md](../architecture.md#L152-L176)、[architecture.md](../architecture.md#L293)）
 2. **问题与实证依据**：
    - **线程 2（BPF 读线程）死锁**：核查本机 `man 4 bpf` 第 126–127 行，`BIOCSRTIMEOUT` 在 `open(2)` 后默认为 `0`（**无限期阻塞等待**）。文档 §4.2.3 未设超时也未设 `O_NONBLOCK` 唤醒管道，§4.2.4 让线程 2 直接阻塞调用 `read(bpf_fd, buf, blen)`，而 §6 第 293 行要求“先停止 `CRNDISBridge` 双线程，再关闭 `/dev/bpf*` 描述符”——若拔线或合盖休眠瞬间无出站包经过 `fethY`，`pthread_join(bpf_thread)` 将**永久死锁**（若反过来跨线程强行 `close(bpf_fd)`，在 XNU 字符设备活跃 `fo_read` 引用下同样存在内核 `closef_locked` 阻塞或 fd 复用竞态）。
    - **线程 1（`libusb` 异步池）悬垂回调崩溃**：线程 1 预提交了 16–32 个异步 RX `libusb_transfer`（及在途 TX transfer）。在 `libusb-1.0` 中，直接停止事件循环并调用 `libusb_free_transfer` / `libusb_release_interface` / `libusb_close` 而不先逐个 `libusb_cancel_transfer` 并在事件循环中排空全部 `LIBUSB_TRANSFER_CANCELLED` 完成回调，会导致 `IOUSBHost` 异步回调写入已释放内存触发 `EXC_BAD_ACCESS`。
@@ -202,7 +202,7 @@ Searched site:github.com/frosty-universe/usb-android-tethering
 ## 二、P1 级问题（高风险 / 关键遗漏，强烈建议编码前补齐）
 
 ### P1-1：误判 macOS `libusb` 支持“按接口粒度 auto-detach”（实为整机重枚举抢占会掐断 `adbd`），且 `config->extra` 无法覆盖非首接口后的 IAD
-1. **对应章节定位**：§4.1.2 RNDIS 复合设备接口描述符匹配与保护（[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L108-L114)）
+1. **对应章节定位**：§4.1.2 RNDIS 复合设备接口描述符匹配与保护（[architecture.md](../architecture.md#L108-L114)）
 2. **问题与实证依据**：
    - **反汇编本机 `/opt/homebrew/lib/libusb-1.0.a` 实证**：对 `darwin_usb.o` 执行 `xcrun llvm-objdump -dr` 核查 `_darwin_capture_claim_interface`（`0xb34`）与 `_darwin_detach_kernel_driver`（`0x1128`）：当 `auto_detach` 开启且某接口存在活跃驱动时，`_darwin_capture_claim_interface` 在 `0xb68` 处**直接丢弃接口号传 `w1 = 0`**，进入 `_darwin_detach_kernel_driver` 后在 `root` 权限下（`0x1280: bl _geteuid` → `0x1308: bl _darwin_reenumerate_device`）调用 **`USBDeviceReEnumerate` 整机捕获重枚举**！这与文档第 114 行假设的“root 下按接口粒度的 auto-detach”完全相反——一旦命中（如本机装有 `RNDISaurus` 或 `(0x02, 0x02, 0xFF)` 被 `AppleUSBACM` 匹配），会直接重置整台 OPPO 复合设备，掐断同设备的 `adbd` 与 `MTP` 并引发重枚举风暴。而在无第三方 RNDIS 驱动的标准 macOS 上，RNDIS 接口本身无内核驱动绑定，无需 `auto_detach` 即可直接 `libusb_claim_interface`。
    - **IAD 存储位置盲区**：在 `libusb` 描述符解析器中，`config->extra` 仅存放 **Interface 0 之前**的未知描述符；若复合设备将 `MTP` 放在 Interface 0、而把 RNDIS 的 `IAD (0x0B)` 放在 Interface 0 的最后一个端点之后、Interface 1 之前，该 IAD 实际被存入 `interface[0].altsetting[last].endpoint[last].extra`，仅扫 `config->extra`（如当前 `exp2_rndis_probe.c` 第 90 行）会漏检！核查本机 `/opt/homebrew/include/libusb-1.0/libusb.h` 第 1765 行，`libusb 1.0.29` 已原生提供完整解析全部 IAD 的标准 API。
@@ -213,7 +213,7 @@ Searched site:github.com/frosty-universe/usb-android-tethering
 ---
 
 ### P1-2：`LOCAL_PEERCRED`（`xucred`）客户端鉴权存在 `SOL_LOCAL` 层级陷阱、16 附加组截断误拒与 `loginwindow` `UID 0` 边界漏洞
-1. **对应章节定位**：§5 C 层客户端鉴权（[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L245)）
+1. **对应章节定位**：§5 C 层客户端鉴权（[architecture.md](../architecture.md#L245)）
 2. **问题与实证依据**：
    - **① `SOL_LOCAL` vs `SOL_SOCKET` 鉴权绕过陷阱**：核查本机 `MacOSX.sdk/usr/include/sys/un.h:85-88` 与 `sys/socket.h:122`，`LOCAL_PEERCRED` 值为 `0x001`、所属选项层为 **`SOL_LOCAL (0)`**；而在 `SOL_SOCKET` 层 `0x0001` 恰好是 **`SO_DEBUG`**！若开发者照搬 Linux `SO_PEERCRED` 习惯误传 `SOL_SOCKET`，`getsockopt` 会返回 `0`（成功读取 4 字节 `SO_DEBUG`），导致未初始化/清零的 `cred.cr_uid == 0` 被误判为 `root` 放行！
    - **② `xucred.cr_groups[16]` 截断误拒风险（本机实测已达临界点）**：核查本机 `sys/ucred.h:104` 与 `sys/syslimits.h:96`，`xucred.cr_groups` 上限固定为 `NGROUPS_MAX = 16`；而实测**本机当前用户 `id` 输出恰好已满 16 个组**（`20,12,61,79,80,81,701,33,98,100,204,250,395,398,399,400`）！只要用户后续安装 Wireshark（`access_bpf`）或新增任一排在前面的系统组，`gid 80 (admin)` 就可能被挤出 `cr_groups[0..15]`，手写数组遍历将直接把合法管理员拒之门外。
@@ -225,7 +225,7 @@ Searched site:github.com/frosty-universe/usb-android-tethering
 ---
 
 ### P1-3：`IORegisterForSystemPower` 遗漏 `kIOMessageCanSystemSleep` 应答，必致 Mac 空闲休眠卡顿 30 秒
-1. **对应章节定位**：§6 合盖休眠与唤醒自愈（[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L301-L302)）
+1. **对应章节定位**：§6 合盖休眠与唤醒自愈（[architecture.md](../architecture.md#L301-L302)）
 2. **问题与实证依据**：
    - 经 `macos-dev-mcp_sosumi` 核查 Apple 官方文档 `IORegisterForSystemPower` 及本机 `MacOSX.sdk/.../IOKit.framework/Headers/pwr_mgt/IOPMLib.h:151-163`：
      - 当 Mac 进入空闲自动休眠（Idle Sleep）时，内核首先投递 **`kIOMessageCanSystemSleep`**，**客户端必须调用 `IOAllowPowerChange`（或 `IOCancelPowerChange`）应答**；文档若只写处理 `kIOMessageSystemWillSleep` 与 `kIOMessageSystemHasPoweredOn`，未应答 `kIOMessageCanSystemSleep` 会导致每次系统空闲休眠被内核挂起等待 **30 秒超时**！
@@ -239,7 +239,7 @@ Searched site:github.com/frosty-universe/usb-android-tethering
 ---
 
 ### P1-4：Swift 6.1 严格并发下仅绑定串行 `DispatchQueue` 无法通过编译器 `@Sendable` 隔离检查
-1. **对应章节定位**：§2 Swift 6.1 严格并发隔离契约、§8 `HelperDaemon` 模块（[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L29)、[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L34-L36)、[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L353-L360)）
+1. **对应章节定位**：§2 Swift 6.1 严格并发隔离契约、§8 `HelperDaemon` 模块（[architecture.md](../architecture.md#L29)、[architecture.md](../architecture.md#L34-L36)、[architecture.md](../architecture.md#L353-L360)）
 2. **问题与实证依据**：
    - 本机工具链为 `Apple Swift version 6.1.2`。在 `Package.swift` 声明 `// swift-tools-version: 6.1` 时默认启用 **Swift 6 Language Mode**（完整编译期数据竞争安全检查）。
    - 对照 `swift-concurrency` 规范：`DispatchQueue` 本身不是编译器可静态证明的 Actor 隔离域。`DispatchQueue.async` 与 `DispatchSourceRead/Timer.setEventHandler` 的闭包签名均强制要求 `@Sendable () -> Void`——若 `HelperDaemon` 各管理器定义为普通 `class`，在队列闭包与 C `refcon` 回调之间读写状态会全线触发编译错误 `Capture of 'self' with non-Sendable type ... in a '@Sendable' closure`；同时使用 `main.swift` 定义顶层实例也会触发 Swift 6 全局可变状态隔离错误。
@@ -250,7 +250,7 @@ Searched site:github.com/frosty-universe/usb-android-tethering
 ---
 
 ### P1-5：双探针存在 Fake-IP / 墙外目标误判陷阱，且写死 `Proxies: {}` 会冲掉本机 FlClash 系统代理配置
-1. **对应章节定位**：§4.3.2 `SCPreferences` `Proxies` 字段、§4.4.2 双探针诊断模型（[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L190)、[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L216-L220)）
+1. **对应章节定位**：§4.3.2 `SCPreferences` `Proxies` 字段、§4.4.2 双探针诊断模型（[architecture.md](../architecture.md#L190)、[architecture.md](../architecture.md#L216-L220)）
 2. **问题与实证依据**：
    - **双探针假阴性陷阱**：
      1. `USB Direct Probe` 使用 `IP_BOUND_IF` 强绑 `fethX` 时，**严禁传入域名**（否则 `mDNSResponder` 会经过 FlClash `utun4` 返回 `198.18.x.x` Fake-IP，强绑 `fethX` 把 `198.18.x.x` 发给 OPPO 5G 基带必 100% 超时黑洞）；必须直接连纯 IPv4 字面量（如 `223.5.5.5:443` 或 `119.29.29.29:443` TCP `connect` + USB 网关 `192.168.x.1` 探测）。
@@ -265,7 +265,7 @@ Searched site:github.com/frosty-universe/usb-android-tethering
 ## 三、P2 级问题（架构精简与体验优化建议）
 
 ### P2-1：macOS 15 Sequoia 下 `LSUIElement = true` + `MenuBarExtra(.window)` 打开 `Settings` 窗口默认失焦隐身，及 `@Observable` 规范化
-1. **对应章节定位**：§7 SwiftUI 菜单栏应用交互架构、§8 `AndroidUSBMacApp`（[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L309-L326)、[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L360-L366)）
+1. **对应章节定位**：§7 SwiftUI 菜单栏应用交互架构、§8 `AndroidUSBMacApp`（[architecture.md](../architecture.md#L309-L326)、[architecture.md](../architecture.md#L360-L366)）
 2. **问题与实证依据**：经 `macos-dev-mcp_sosumi`（`MenuBarExtra` / `SettingsLink`）及 `swiftui-pro` 核查，在 macOS 15 Sequoia 上设置 `LSUIElement = true`（`.accessory` 激活策略）后，从 `.menuBarExtraStyle(.window)` 弹窗内直接用 `SettingsLink` 打开 `Settings` Scene，设置窗口会创建在当前前台应用（如浏览器/终端）**背后**且不抢焦点，用户点击“设置...”看似无反应；同时 Swift 6.1 + macOS 15 应摒弃旧版 `ObservableObject`。
 3. **可直接落地的修正方案**：
    - `MenuBarView` 中使用 `@Environment(\.openSettings) private var openSettings`，在点击“设置...”按钮时依次执行 `NSApp.activate(ignoringOtherApps: true)`（必要时临时切 `.regular` 并在设置窗关闭时切回 `.accessory`）与 `openSettings()`，并收起 Popover。
@@ -274,7 +274,7 @@ Searched site:github.com/frosty-universe/usb-android-tethering
 ---
 
 ### P2-2：明确 `feth` 单元号显式递增分配，补充 `tso_support == 0` 与帧长边界保护
-1. **对应章节定位**：§4.2.2 `feth` 动态接口名分配与 `net.link.fake` 开关、§4.2.4 拆装包（[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L131-L135)、[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L168-L176)）
+1. **对应章节定位**：§4.2.2 `feth` 动态接口名分配与 `net.link.fake` 开关、§4.2.4 拆装包（[architecture.md](../architecture.md#L131-L135)、[architecture.md](../architecture.md#L168-L176)）
 2. **问题与实证依据**：
    - 文档第 135 行并列写了“从 `feth10`/`feth11` 起探测空闲单元**或**向 `SIOCIFCREATE` 传入 `"feth"` 读取回写”——实查本机 `/sbin/ifconfig` 内部对克隆接口走的是 `SIOCIFCREATE2` 分支，保留两条不确定路径徒增编码分支风险，显式循环 `feth10..feth99` 遇 `EEXIST` 递增已在 `experiments/phase0/exp1_feth_test.c` 验证最直观可靠。
    - 核查本机 `sysctl net.link.fake` 输出，除 `hwcsum=0, bsd_mode=1, nxattach=0` 外，还存在 `net.link.fake.tso_support: 0`（`tso_buf_size: 16384`）与 `fcs: 0`、`trailer_length: 0`。若外部工具改过 `tso_support=1`，内核向 `fethX` 下发 `>1514B` 超大帧将超出手机 `INITIALIZE_CMPLT` 返回的 `dev_max_transfer_size`（通常 `1580B`）；同时 XNU `bpfwrite` 对 `< 14B`（以太网头长）或 `> 1518B` 的帧会报 `EMSGSIZE`。
@@ -285,14 +285,14 @@ Searched site:github.com/frosty-universe/usb-android-tethering
 ---
 
 ### P2-3：ColorOS 15 拉起共享设置页改用标准隐式 Intent Action 替代硬编码内部类名
-1. **对应章节定位**：§4.5.2 第 2 步设置页回退（[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L232)）
+1. **对应章节定位**：§4.5.2 第 2 步设置页回退（[architecture.md](../architecture.md#L232)）
 2. **问题与实证依据**：在 Android 14/15 与 OPPO ColorOS 15（深度定制 `com.oplus.wirelesssettings`）中，显式指定内部组件 `-n com.android.settings/.TetherSettings` 常因 Activity 未 `exported` 或类名迁移抛 `SecurityException` / `ActivityNotFoundException`。
 3. **可直接落地的修正方案**：优先执行公开标准隐式 Action：`adb -s <serial> shell am start -a android.settings.TETHER_SETTINGS`（若返回非 0 再回退 `-a android.settings.WIRELESS_SETTINGS`）。
 
 ---
 
 ### P2-4：`StateStore` 补齐 `setID` 防切换“网络位置”残留、`ServiceOrder` 防漂移熔断及本地重编签名稳定性
-1. **对应章节定位**：§4.3.4 优先级防漂移、§6 `StateStore`、§8 `Packaging/bundle-app.sh`（[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L204)、[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L284-L297)、[architecture.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/architecture.md#L369)）
+1. **对应章节定位**：§4.3.4 优先级防漂移、§6 `StateStore`、§8 `Packaging/bundle-app.sh`（[architecture.md](../architecture.md#L204)、[architecture.md](../architecture.md#L284-L297)、[architecture.md](../architecture.md#L369)）
 2. **问题与实证依据**：
    - `state.json` 未记录注册时的 `setID`（如本机 `4270AC2E-A862-4936-8D8A-060FF0FFD6D2`）；若连接期间用户切换了 macOS 网络位置（`CurrentSet`），断开清理只查新 `CurrentSet` 会在原 Set 下残留悬空 `__LINK__`。
    - `ServiceOrder[0]` 1s 自动重置顶若遇企业 VPN 客户端同样抢 `[0]`，会产生 `preferences.plist` 无限互抢写风暴。

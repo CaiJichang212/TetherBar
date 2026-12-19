@@ -1,8 +1,8 @@
 # `Android-USB-Mac` 同类应用与底层技术架构深度调研报告
 
 > **调研日期**：2026-12-19  
-> **目标环境**：Apple Silicon Mac（macOS 14 Sonoma / 15 Sequoia / 26 Tahoe，如 MacBook Air M4） + 未 Root 国行 Android 5G 手机（OPPO / ColorOS，已部署 FlClash 并配置精细化分流订阅）  
-> **核心诉求**：通过 USB 稳定共享手机 5G 网络；**保留 Mac 原有 Wi-Fi 与其他网卡另作他用（双网卡隔离共存）**；全局无遗漏接管桌面应用、浏览器与终端 CLI 流量（等效 TUN 虚拟网卡）；延续「AI 服务走美国静态住宅 ISP 节点、GitHub 等常规外网走东京节点、国内直连」的规则分流；实现即插即用的无感体验。
+> **目标环境**：macOS 15+（Apple Silicon & Intel）+ 未 Root Android 手机（支持 RNDIS / CDC-NCM，兼容各类 macOS TUN VPN/代理客户端）  
+> **核心诉求**：通过 USB 稳定共享手机网络；**保留 Mac 原有 Wi-Fi 与其他网卡另作他用（双网卡隔离共存）**；全局无遗漏接管桌面应用、浏览器与终端 CLI 流量，并与 Mac 端现有 TUN 虚拟网卡客户端平滑共存；实现即插即用的无感体验。
 
 ---
 
@@ -88,7 +88,7 @@
    - **工程解法**：
      - **解法 A（零手机改动的降级解法）**：在 Mac 端启用 Mapped DNS / `fake-ip` 将 DNS 转为代理 TCP 查询，同时在 Mac 防火墙 (`pf`) 或 TUN 层直接 `REJECT`（快速拒绝而非静默丢弃）UDP 443 端口，迫使 Chrome、桌面客户端与 CLI 毫秒级无缝回退至 HTTP/2 over TCP（涵盖 Gemini、ChatGPT、Claude、GitHub 99% 的使用场景）。
      - **解法 B（满血 UDP-over-TCP 解法）**：利用手机与 Mac 均采用 **Mihomo 内核** 的优势！在手机 FlClash 的覆写脚本（Script/Override）中增加一个仅监听本机回环的 `listeners` 入站（例如 [Mihomo `vless` 入站](https://wiki.metacubex.one/en/config/inbound/listeners/vless/) 配合 `xudp`，或原生默认开启 UDP-over-TCP 隧道的 [Mihomo `snell` 入站](https://wiki.metacubex.one/en/config/inbound/listeners/snell/)，端口如 `127.0.0.1:17890`）。Mac 端内置 Mihomo 通过 `adb forward tcp:17890 tcp:17890` 连接该单节点，即可在一条 USB TCP 管道内**无损承载全部 TCP + UDP + Fake-IP 域名分流**！
-2. **域名分流失效陷阱（IP 直发导致规则失效）**：若 Mac 端先把域名解析成了真实 IP 再把 IP 包塞进 `tun2socks` 发给手机 FlClash，手机 FlClash 的 `DOMAIN-SUFFIX` / `GEOSITE` 规则（如区分 Gemini 走美国 ISP、GitHub 走东京）会因为看不到原始域名而匹配失准（或触发二次反查延迟）。
+2. **域名分流失效陷阱（IP 直发导致规则失效）**：若 Mac 端先把域名解析成了真实 IP 再把 IP 包塞进 `tun2socks` 发给手机端代理，手机端的 `DOMAIN-SUFFIX` / `GEOSITE` 规则会因为看不到原始域名而匹配失准（或触发二次反查延迟）。
    - **工程解法**：Mac 端 TUN 必须开启 `fake-ip`（若用 Mihomo TUN）或 `mapdns`（若用 [hev-socks5-tunnel v2.13.0+](https://hev.cc/posts/2025/tun2socks-mapped-dns/)，推荐映射网段 `10.128.0.0/9`），确保把**原始域名字符串**封装在代理请求头中发往分流引擎。
 
 ### 3.3 用户态 RNDIS (`feth`) 在 macOS 上的内核参数与持久化细节
@@ -102,14 +102,14 @@
 1. **精确剥离默认网关与静态内网路由保留**：
    - 将原 Wi-Fi 负责的专用内网子网（如 `192.168.10.0/24`、`10.0.0.0/8` 或特定开发机 IP）显式添加静态路由指向原 Wi-Fi 网关（`route -n add -net <内网CIDR> <原Wi-Fi网关IP>`）。
    - **避坑提示**：切勿盲目依赖部分代理内核的 `route-exclude-address` 自动推断网关（社区已在 [sing-box #2353](https://github.com/SagerNet/sing-box/issues/2353)、[#2326](https://github.com/SagerNet/sing-box/issues/2326) 证实 macOS 多虚拟网卡并存时自动排除路由可能写错出口接口），应由 `Android-USB-Mac` 的守护进程在切换时直接通过 macOS 路由表精确写入并维护快照，拔线时原子级还原。
-2. **强制锁定代理出站物理接口**：在 Mac 端 Mihomo 配置中显式写入 `interface-name: feth0` 与 `auto-detect-interface: false`（参见 [Mihomo General 文档](https://wiki.metacubex.one/config/general/)），确保无论是连接海外代理节点（美国静态 ISP 链式节点 / 东京节点）还是国内 `DIRECT` 直连流量，100% 强制从 USB 接口发出，绝不走原 Wi-Fi 网卡。
+2. **强制锁定代理出站物理接口**：在 Mac 端代理配置中显式写入 `interface-name: feth0` 与 `auto-detect-interface: false`（参见 [Mihomo General 文档](https://wiki.metacubex.one/config/general/)），确保代理出站与直连流量均从 USB 接口发出，不走原 Wi-Fi 网卡。
 3. **封堵原 Wi-Fi 的 IPv6 默认路由泄漏**：若原 Wi-Fi 路由器下发了 IPv6 SLAAC/DHCPv6 默认路由，而 USB RNDIS 仅运行 IPv4，macOS Happy Eyeballs 算法会直接把 Google/GitHub 等支持双栈的请求从原 Wi-Fi IPv6 漏出去。应在 TUN 层同时接管 IPv6（或对未分配公网 IPv6 的 USB 链路直接拦截非局域网 `fe80::/10`、`fc00::/7` 以外的 IPv6 出站请求）。
 
 ---
 
 ## 四、 自研 macOS 应用 `Android-USB-Mac` 推荐架构设计方案
 
-结合您的实际硬件环境（**MacBook Air M4 + 国行 OPPO 5G 手机 + 双端相同 FlClash 订阅及 `dialer-proxy` 美国静态住宅 ISP 链式分流规则**），建议将 `Android-USB-Mac` 设计为一款 **SwiftUI 菜单栏应用（Menu Bar App）+ 特权后台守护进程（`SMAppService` / `launchd` Helper）**，并内置**双模式自适应引擎**。
+结合实际硬件环境（**macOS 15+ Mac + 未 Root Android 手机 + Mac 端既有 TUN VPN/代理工具**），建议将 `Android-USB-Mac` 设计为一款 **SwiftUI 菜单栏应用（Menu Bar App）+ 特权后台守护进程（`SMAppService` / `launchd` Helper）**，并内置**双模式自适应引擎**。
 
 ### 4.1 两种核心引擎对比与选型决策
 
@@ -117,7 +117,7 @@
 | :--- | :--- | :--- |
 | **手机端插线操作** | 插线后需在手机下拉控制中心/设置点开一次「USB 网络共享」（手机端无需开 FlClash，更省电低温） | **真正零操作即插即用**：手机常驻开启 USB 调试（Mac 永久授权）+ 手机后台运行 FlClash，插线瞬间自动连通，无需解锁手机点开关 |
 | **底层传输链路** | 用户态 `libusb` RNDIS 引擎（参考 MIT 协议的 `XiaoMiku01/TetherKit` 与 `usb-android-tethering`）→ `feth0` 二层以太网 | `adb forward` USB Bulk TCP 管道 → 直连手机端 FlClash 本地监听端口 |
-| **分流规则执行位置** | **Mac 端执行**（直接读取/同步您现有的 FlClash/Mihomo YAML 订阅与覆写规则，M4 芯片算力充裕、延迟最低） | **手机端 FlClash 执行**（Mac 端仅做轻量 TUN 全局流量劫持并把域名原样送入手机 FlClash） |
+| **分流规则执行位置** | **Mac 端执行**（直接复用 Mac 端既有 TUN VPN/代理配置，延迟最低） | **手机端执行**（Mac 端仅做轻量 TUN 转发并把域名原样送入手机代理） |
 | **TCP / UDP / QUIC 完整性** | **100% 原生三层 IP 支持**（TCP、UDP、QUIC、WebRTC、ICMP `ping` 全通，实测吞吐 300+ Mbps） | 默认连接手机 `7890` 时完美支持 TCP（拦截 UDP 443 自动无感降级 HTTP/2）；若在手机 FlClash 覆写加 5 行 `snell`/`vless` 本地入站则 **100% 支持满血 UDP-over-TCP** |
 | **与原有 FlClash 的关系** | `Android-USB-Mac` 内嵌 Mihomo 核心（或通过 FlClash External Controller API 动态热切换 `interface-name: feth0`），插线自动接管，拔线自动切回常规模式 | 插线时自动暂停/接管 Mac 原有 FlClash，拔线时自动恢复 |
 
@@ -137,7 +137,7 @@
    - 连接激活时：① 记录当前路由与 DNS 快照；② 为保留网段写入指向原 Wi-Fi 网关的精确静态路由；③ 将默认出口切入 `Android-USB-Mac` 接管通道并锁定 IPv6 防泄漏策略。
    - 手机拔出或异常断连时：毫秒级幂等回滚全部静态路由、DNS 与服务顺序，原 Wi-Fi 专用连接全程零闪断。
 4. **全局 TUN 分流内核层 (`MihomoSupervisor`)**：
-   - 直接复用您现有的 Mihomo / FlClash 配置文件（保留美国 ISP `dialer-proxy` 链式节点分流 Gemini / Google / ChatGPT / Claude、东京节点分流 GitHub、国内 `GEOIP,CN` / `GEOSITE,cn` 走 `DIRECT`）。
+   - 直接复用 Mac 端现有的代理/VPN 客户端配置，无需更改用户的既有分流规则。
    - 强制注入关键运行态参数：
      ```yaml
      interface-name: feth0          # 强制所有代理节点与 DIRECT 流量从 USB 网卡出站，严禁走原 Wi-Fi
@@ -157,7 +157,7 @@
    - 如此一来，Mac 上的浏览器、Gemini 桌面端、Claude Code、Codex CLI、`git`、`ssh` 等所有进程无需配置任何环境变量（`HTTP_PROXY`）或端口，底层自动按规则精准分流且 100% 走手机 5G 网络。
 5. **SwiftUI 菜单栏交互层 (`MenuBarUI`)**：
    - 状态栏固定宽度实时显示 `USB 5G · ↑/↓ 速率`；
-   - 下拉面板展示：当前连接模式（RNDIS 满速模式 / ADB 零触控模式）、原 Wi-Fi 保留内网状态指示灯、核心分流策略健康度（US-ISP / Tokyo / Direct 延迟探针）、一键暂停接管开关。
+   - 下拉面板展示：当前连接模式（RNDIS / CDC-NCM）、原 Wi-Fi 隔离状态、活跃 VPN/代理 TUN 状态、一键暂停接管开关。
 
 ---
 

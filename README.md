@@ -1,60 +1,130 @@
 # Android-USB-Mac
 
-面向 **MacBook Air M4（macOS 15.3+, `arm64`）+ OPPO Find X9 Pro（ColorOS 15）** 的纯用户态 macOS 菜单栏应用：通过 USB 稳定接入手机 5G 网络，完全隔离 Mac 原有 Wi-Fi（`en0`）与实验网卡，并与 Mac 端 **FlClash TUN** 无缝共存。
+A pure user-space macOS menu bar application for sharing Android mobile/tethered internet over USB (RNDIS & native CDC-NCM) without kernel extensions, without disabling SIP, without modifying existing Wi-Fi/Ethernet interfaces, and with clean coexistence alongside macOS TUN-based VPN/proxy clients.
 
-## 特性
+> 支持 **macOS 15.0+（Apple Silicon & Intel）** 与主流 Android 手机的纯用户态 USB 网络共享工具：免 `.kext`、免关 SIP、不修改现有 Wi-Fi / 有线网卡配置，兼容任意 TUN 代理与 VPN 客户端（如 Mihomo/Clash、Surge、sing-box、WireGuard、Tailscale、企业 VPN 或直连）。
 
-- **纯用户态、零内核入侵**：免 `.kext`、免关闭 SIP、免降低启动安全策略。
-- **标准 L2 虚拟以太网（`feth` / `BPF`）**：注册为系统标准以太网服务并置顶 `ServiceOrder[0]`，默认配置公网 DNS（`223.5.5.5` / `119.29.29.29`），避免穿透 FlClash TUN。
-- **原 Wi-Fi 零修改**：不触碰 `en0`，配合独立 `pf` 子锚点 `com.apple/com.androidusbmac` 防止公网 IPv6 泄漏。
-- **双协议与可选 ADB 增强**：主通道兼容 USB RNDIS，自动兼容原生 CDC-NCM；支持可选的用户态 ADB 自动触发共享及平滑回退。
-- **原子清理与自愈**：支持拔线、崩溃重启（`state.json`）及合盖休眠/唤醒自愈。
+---
 
-## 文档入口
+## Features
 
-- [docs/README.md](docs/README.md) — 文档总索引与代码模块映射
-- [docs/requirements.md](docs/requirements.md) — 需求文档（v1.0）
-- [docs/architecture.md](docs/architecture.md) — 技术架构设计（v3.0）
-- [docs/runbooks/phase0-verification.md](docs/runbooks/phase0-verification.md) — Phase 0 编码前最小验证手册
-- [docs/retrospective.md](docs/retrospective.md) — 实施进度、排障记录与复盘沉淀
-- [AGENTS.md](AGENTS.md) — 面向大模型与协作者的快速入口与红线约束
+- **Pure User-Space, Zero Kernel Intrusion**: No `.kext`, no SIP weakening, no lowered boot security, and no DriverKit commercial entitlements required.
+- **Dual-Protocol Support (RNDIS + CDC-NCM)**: Bridges Android USB RNDIS through `libusb-1.0` + macOS `feth` / `/dev/bpf*` virtual Ethernet pairs, and natively manages `AppleUSBNCM` (`CDC-NCM`) interfaces when exposed by the device, while excluding Apple devices and USB-C Ethernet docks/hubs.
+- **Standard L2 Ethernet Service**: Registers the USB link as a standard macOS `SystemConfiguration` Ethernet service at `ServiceOrder[0]`, keeping existing Wi-Fi and secondary Ethernet interfaces completely untouched.
+- **Generic VPN / Proxy TUN Coexistence**: Dynamically detects active `utun` interfaces (split-route or default-route) and attributes the owning app/VPN service automatically; prevents private-DNS bypass and optional IPv6 leaks via a scoped `pf` sub-anchor (`com.apple/com.androidusbmac`) without ever calling `pfctl -d`.
+- **Flexible DNS Presets**: Locale-aware default public DNS (**Global** `1.1.1.1 / 8.8.8.8`, **China** `223.5.5.5 / 119.29.29.29`), **Device DHCP**, or **Custom IPv4 DNS**.
+- **Optional ADB Auto-Trigger**: Optionally triggers USB tethering via user-space `adb` (reusing `~/.android/adbkey`) with a cooldown guard and graceful fallback to manual toggle if restricted by the phone OS.
+- **Atomic Cleanup & Self-Healing**: Automatically cleans up virtual interfaces, `SCPreferences`, and `pf` rules on unplug, sleep/wake, or crash restart (`state.json`).
 
-## 环境前置依赖
+---
 
-- macOS 15.3+（Apple Silicon `arm64`）
-- Xcode 16.4+ / Swift 6.1+
-- Homebrew `libusb`（需存在 `/opt/homebrew/include/libusb-1.0` 与 `/opt/homebrew/lib/libusb-1.0.a`）
-- 可选：`brew install android-platform-tools`（仅用于可选 ADB 自动触发）
+## Requirements
 
-## 目录结构
+- **macOS**: macOS 15.0+ (Sequoia), Apple Silicon (`arm64`) or Intel (`x86_64`)
+- **Build Toolchain**: Xcode 16.3+ / Swift 6.1+
+- **`libusb` (static archive)**: `brew install libusb`
+  - `Package.swift` automatically discovers `libusb-1.0.a` and `include/libusb-1.0` via `LIBUSB_PREFIX`, `HOMEBREW_PREFIX`, `/opt/homebrew`, `/usr/local`, or `/opt/local`.
+- **Optional**: `adb` (via `brew install android-platform-tools` or Android Studio SDK `~/Library/Android/sdk/platform-tools/adb`) if you want optional ADB auto-tethering.
+- **Admin Privileges (one-time install)**: Installing the `launchd` helper requires `sudo`; daily operation from the menu bar requires an admin macOS account (`admin` group) and no password prompts.
+
+---
+
+## Quick Start (Build & Install)
+
+```bash
+# 1. Install build dependency
+brew install libusb
+
+# 2. Run tests (optional)
+swift test
+
+# 3. Build release binaries & bundle /Applications/AndroidUSBMac.app
+#    Supports: --arch host|arm64|x86_64|universal  --output <dir>  --version <ver>
+Packaging/bundle-app.sh
+
+# 4. Install and start the privileged root helper (one-time sudo)
+sudo Packaging/install-helper.sh
+
+# 5. Launch the menu bar app
+open /Applications/AndroidUSBMac.app
+```
+
+Connect your Android device over USB and enable **USB tethering** on the phone. The menu bar app will automatically establish the link and display status, IPv4, primary route, and any active VPN/proxy TUN interface.
+
+### Custom Signing / Prebuilt Helper
+
+```bash
+# Sign with a Developer ID certificate (automatically enables hardened runtime + timestamp)
+SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" Packaging/bundle-app.sh --arch universal --version 1.0.0
+SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" sudo -E Packaging/install-helper.sh
+```
+
+### Uninstall
+
+```bash
+sudo Packaging/uninstall-helper.sh
+rm -rf /Applications/AndroidUSBMac.app
+```
+
+`uninstall-helper.sh` stops the `launchd` daemon, runs `--cleanup-only`, flushes the `com.apple/com.androidusbmac` `pf` sub-anchor, releases its `pfctl -X` reference token (using built-in macOS `plutil`, no Xcode CLT required), and removes installed binaries, socket, state directory, and helper logs.
+
+---
+
+## DNS Presets
+
+When using a TUN-based VPN/proxy on macOS, private RFC 1918 DNS addresses issued by phone DHCP (such as `192.168.x.1`) typically bypass split-route TUN interfaces. `Android-USB-Mac` provides four DNS modes in **Settings**:
+
+| Preset | Servers | Recommended For |
+| :--- | :--- | :--- |
+| **Global Public DNS** | `1.1.1.1`, `8.8.8.8` | Default outside `CN`; works with TUN VPN/proxy clients & direct internet |
+| **China Public DNS** | `223.5.5.5`, `119.29.29.29` | Default for `CN` locale; low-latency local resolution + TUN DNS hijack compatibility |
+| **Device DHCP** | Inherited from phone | Direct tethering when carrier/phone DNS is preferred |
+| **Custom** | User-specified IPv4 list | Corporate, Pi-hole, or custom DNS resolvers |
+
+---
+
+## Security & Privilege Model
+
+`Android-USB-Mac` separates the unprivileged SwiftUI menu bar app from the root `launchd` helper (`com.androidusbmac.helper`). The root helper statically links `libusb-1.0.a` (verified via `otool -L` to depend only on `/usr/lib/*` and `/System/Library/*`), authenticates IPC callers via `SOL_LOCAL` + `LOCAL_PEERCRED` (with active console-user and `admin` group checks), and confines firewall changes to the `com.apple/com.androidusbmac` `pf` sub-anchor.
+
+See [SECURITY.md](SECURITY.md) for the full privilege boundary, hardening controls, and vulnerability reporting instructions.
+
+---
+
+## Project Structure
 
 ```text
 Android-USB-Mac/
-├── AGENTS.md
-├── README.md
-├── Package.swift               # SwiftPM 工程定义 (Swift 6.1, macOS 15+, C17)
-├── docs/
-│   ├── README.md
-│   ├── requirements.md
-│   ├── architecture.md
-│   ├── runbooks/
-│   └── archive/
+├── Package.swift               # SwiftPM manifest (Swift 6.1, macOS 15+, C17, dynamic libusb prefix)
 ├── Sources/
-│   ├── CRNDISBridge/
-│   ├── SharedIPC/
-│   ├── HelperDaemon/
-│   ├── AndroidUSBMacApp/
-│   └── RNDISBridgeCLI/
-├── Tests/
-│   ├── CRNDISBridgeTests/
-│   ├── SharedIPCTests/
-│   └── HelperDaemonTests/
-├── Packaging/
-└── experiments/
-    └── phase0/
+│   ├── CRNDISBridge/           # C17 static library: RNDIS, async libusb, feth/BPF, peer_auth, TUN owner
+│   ├── SharedIPC/              # Length-prefixed JSON IPC models & config (Codable, Sendable, Equatable)
+│   ├── HelperDaemonCore/       # Privileged daemon logic (Swift 6.1 actor, SCPreferences, pf, probes)
+│   ├── HelperDaemon/           # launchd @main entrypoint
+│   ├── AndroidUSBMacApp/       # SwiftUI MenuBarExtra app & optional ADB trigger
+│   └── RNDISBridgeCLI/         # Standalone CLI PoC for data-plane testing
+├── Tests/                      # Unit tests (CRNDISBridgeTests, SharedIPCTests, HelperDaemonTests)
+├── Packaging/                  # Info.plist, launchd plist, bundle/install/uninstall scripts
+├── docs/                       # Requirements, architecture, runbooks, and engineering notes
+├── experiments/phase0/         # Minimal kernel/USB verification probes
+├── SECURITY.md                 # Security model & vulnerability reporting
+└── LICENSE                     # MIT License
 ```
 
-## 当前状态
+---
 
-- 已完成：需求确认（v1.0）、技术架构（v3.0）、Phase 0 全部实机验证（含关 `en0` + FlClash `utun4` 闭环）、Waves 1–3 并发开发与静态验收（26/26 单测通过、零动态 `libusb*.dylib`）、Step 4.1–4.2 数据面与关 Wi-Fi 联调、`/Applications/AndroidUSBMac.app` 与 `HelperDaemon` 正式安装及真机连接跑通。
-- 待收尾：重装最新构建确认 `FlClash TUN` 实时状态与默认不显速率、补测 Step 4.3 开关/拔插/休眠唤醒与 Step 4.4 ADB 触发/卸载回滚、清理并整理提交。详见 [docs/retrospective.md](docs/retrospective.md)。
+## Documentation
+
+- [docs/README.md](docs/README.md) — Documentation index & module mapping
+- [docs/requirements.md](docs/requirements.md) — Product scope & acceptance criteria
+- [docs/architecture.md](docs/architecture.md) — Technical architecture (v3.0)
+- [docs/runbooks/phase0-verification.md](docs/runbooks/phase0-verification.md) — Kernel/USB verification runbook
+- [docs/retrospective.md](docs/retrospective.md) — XNU/macOS engineering notes & troubleshooting findings
+- [AGENTS.md](AGENTS.md) — Contributor & AI agent engineering guide
+
+---
+
+## License & Third-Party Notice
+
+- This project's source code is licensed under the [MIT License](LICENSE).
+- **Third-Party Static Linking Notice (`libusb`)**: `HelperDaemon` statically links [`libusb`](https://github.com/libusb/libusb) (`libusb-1.0.a`), which is licensed under the **GNU Lesser General Public License v2.1 (LGPL-2.1)**. Building from source for personal use is unaffected. If you redistribute prebuilt `HelperDaemon` binaries with `libusb-1.0.a` statically linked, you are responsible for complying with LGPL-2.1 §6 (such as providing object files/build scripts allowing recipients to relink with a modified `libusb`, and accompanying LGPL-2.1 license text).

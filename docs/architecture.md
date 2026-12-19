@@ -1,34 +1,33 @@
 # `Android-USB-Mac` 技术架构设计文档
 
-- **版本**：v3.0
-- **日期**：2026-12-19
-- **对应需求文档**：[requirements.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/requirements.md)（v1.0）
-- **参考调研报告**：[research-report.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/archive/research-report.md)
-- **核验修订依据**：[arch-review-v1.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/archive/arch-review-v1.md)（v2.0 一轮修订）+ [arch-review-v2.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/archive/arch-review-v2.md)（v3.0 二轮修订：完成全部 5 项 P0、5 项 P1 及 4 项 P2 修订）
-- **目标平台**：MacBook Air M4（macOS 15.3 / Build 24D2059，`arm64`） + OPPO Find X9 Pro（ColorOS 15）
+- **版本**：v3.1（开源通用化修订）
+- **对应需求文档**：[requirements.md](requirements.md)
+- **参考调研报告**：[research-report.md](archive/research-report.md)
+- **核验修订依据**：[arch-review-v1.md](archive/arch-review-v1.md)（一轮核验）+ [arch-review-v2.md](archive/arch-review-v2.md)（二轮核验）
+- **目标平台**：macOS 15.0+（Apple Silicon `arm64` & Intel `x86_64`）+ Android 设备（USB RNDIS / CDC-NCM）
 
 ---
 
 ## 一、架构设计原则
 
 1. **纯用户态、零内核入侵**：绝不依赖已被淘汰的 `.kext`、绝不关闭 SIP、不降低 Apple Silicon 启动安全策略，也不强依赖审批周期长且受限的 Apple `DriverKit` 商业 Entitlement。底层完全复用静态链接的 `libusb-1.0` 异步 USB 通信与 macOS XNU 内核原生自带的虚拟以太网对（`feth` / `if_fake`）+ `BPF`。
-2. **L2 标准以太网优先于 L3 `utun`**：`Android-USB-Mac` 向上呈现为标准 macOS 有线以太网服务，而不是再创建一个 VPN `utun` 接口。这样可以与 Mac 端 **FlClash（TUN 虚拟网卡模式）** 彻底解耦，避免双 `utun` 抢占默认路由或互相劫持 DNS；同时通过默认配置公网 DNS 确保流量 100% 命中 FlClash `utun` 的 Fake-IP 与域名分流规则。
+2. **L2 标准以太网优先于 L3 `utun`**：`Android-USB-Mac` 向上呈现为标准 macOS 有线以太网服务，而不是再创建一个 VPN `utun` 接口。这样可以与 Mac 端**任意 TUN 模式 VPN / 代理客户端**（Mihomo/Clash、Surge、sing-box、WireGuard、Tailscale 等）彻底解耦，避免双 `utun` 抢占默认路由或互相劫持 DNS；同时通过默认可配置公网 DNS 确保流量正常命中分流型 TUN 的 Fake-IP 与域名分流规则。
 3. **最小权限与进程隔离**：UI 交互、系统通知与可选的 `adb` 触发逻辑运行在普通登录用户态 `.app` Bundle 中（复用用户个人 `~/.android/adbkey` 授权密钥）；仅 USB 接口声明、`feth`/`BPF` 帧桥接、`pf` IPv6 子锚点控制与 `SystemConfiguration` 持久化网络配置运行在 root `launchd` 特权守护进程中。
-4. **对原 Wi-Fi 及实验网卡零触碰**：绝不关闭、重置或修改 `en0`（内置 Wi-Fi）及任何外接无线/有线网卡的硬件状态或配置。通过将 USB 虚拟网卡置于 `SystemConfiguration` 的 `ServiceOrder[0]`（最高服务优先级）、配合独立 `pf` 子锚点快拒公网 IPv6 泄漏，确保主出口不被无公网实验 AP 劫持，同时 100% 放行 `en0` 的局域网/链路本地与二层抓包通信。
+4. **对原 Wi-Fi 及物理网卡零触碰**：绝不关闭、重置或修改内置 Wi-Fi 及任何外接无线/有线网卡的硬件状态或配置。通过将 USB 虚拟网卡置于 `SystemConfiguration` 的 `ServiceOrder[0]`（最高服务优先级）、配合独立 `pf` 子锚点按需快拒公网 IPv6 泄漏，确保主出口不被无公网局域网/测试路由器劫持，同时 100% 放行原有网卡的局域网/链路本地与二层通信。
 5. **原子化生命周期与崩溃/休眠可自愈**：持久化维护运行态快照（区分自建虚拟服务与借用原生服务所有权），支持拔线逆序原子清理、合盖休眠/唤醒自愈、守护进程启动幂等自检以及用户一键重置网络状态，杜绝残留脏配置导致 Mac 断网。
 
 ---
 
-## 二、技术栈选型与本机环境适配
+## 二、技术栈选型与构建环境适配
 
-基于当前开发机已核实的工具链（`macOS 15.3 / Build 24D2059`、`arm64`、`Xcode 16.4`、`Swift 6.1.2`、`CMake`、已存在 `/opt/homebrew/include/libusb-1.0` 与 `/opt/homebrew/lib/libusb-1.0.a`，本机未安装 `pkg-config`、Rust 工具链与 `adb`），制定如下安全、低摩擦、高性能技术栈：
+面向 macOS 15.0+（Apple Silicon `arm64` & Intel `x86_64`、Xcode 16.3+ / Swift 6.1+、Homebrew/MacPorts `libusb` 静态库），制定如下安全、低摩擦、高性能技术栈：
 
 | 模块层级 | 技术选型 | 选型理由与安全约束 |
 | :--- | :--- | :--- |
 | **MenuBar App（UI / 可选 ADB）** | Swift 6.1 + SwiftUI（`MenuBarExtra` + `@Observable`，部署目标 `macOS 15.0+`） | 原生适配 Apple Silicon 与 macOS 15 视觉规范；经打包脚本封装为带 `Info.plist`（`LSUIElement = true`）的签名 `/Applications/AndroidUSBMac.app` Bundle，确保 `UNUserNotificationCenter` 与 `SMAppService.mainApp` 正常工作且不在 Dock 留图标 |
 | **Privileged Helper 控制面** | Swift 6.1（`SystemConfiguration` / `IOKit` / `Foundation` / BSD Socket） | 与 App 共享 `SharedIPC` 协议模型（全量 `Codable & Sendable & Equatable`）；严格适配 Swift 6.1 Strict Concurrency（自定义 `SerialExecutor` Actor 隔离 C 回调） |
 | **RNDIS ↔ BPF 高速数据面** | **C17 静态库（`CRNDISBridge`）** + **静态链接 `libusb-1.0.a`** | SwiftPM 原生支持 C Target 桥接，热路径零 ARC 抖动，精确控制 160B XNU 结构体、`BPF_WORDALIGN` 与 `xucred`；**严禁动态链接用户可写的 Homebrew `.dylib`**，彻底消除 root 提权漏洞（LPE）与 `brew upgrade` 断裂风险 |
-| **构建与打包流水线** | Swift Package Manager (`Package.swift`) + `Packaging/bundle-app.sh` | 无需 `pkg-config` 或 Rust 工具链：`CRNDISBridge` 指定 `-I/opt/homebrew/include/libusb-1.0`，`HelperDaemon` 显式链接 `/opt/homebrew/lib/libusb-1.0.a` 及 `IOKit`/`CoreFoundation`/`Security`/`objc`；安装至 `root:wheel` `0755` `/Library/PrivilegedHelperTools/com.androidusbmac.helper` |
+| **构建与打包流水线** | Swift Package Manager (`Package.swift`) + `Packaging/bundle-app.sh` | 无需 `pkg-config` 或 Rust 工具链：`Package.swift` 动态解析 `LIBUSB_PREFIX` / `HOMEBREW_PREFIX` / `/opt/homebrew` / `/usr/local` / `/opt/local` 下的 `include/libusb-1.0` 与 `lib/libusb-1.0.a`，`HelperDaemon` 仅依赖系统库及静态 `libusb-1.0.a`；安装至 `root:wheel` `0755` `/Library/PrivilegedHelperTools/com.androidusbmac.helper` |
 | **可选 ADB 增强** | 外部调用系统或 Homebrew `adb`（`brew install android-platform-tools`） | 仅在用户开启「可选 ADB 自动触发」时按需探测调用，**MVP 默认流程零依赖** |
 
 ### Swift 6.1 严格并发（Strict Concurrency）隔离契约
@@ -45,8 +44,8 @@
 
 ```mermaid
 flowchart TB
-    subgraph PHONE["OPPO Find X9 Pro (ColorOS 15, 免 Root / 免 APK)"]
-        CELL["5G 移动网络基带"]
+    subgraph PHONE["Android 设备 (免 Root / 免 APK)"]
+        CELL["移动/共享网络"]
         TETHER["Android Tethering (rndis0 / 原生 ncm0)"]
         ADBD["可选 adbd (USB 调试)"]
         CELL --> TETHER
@@ -80,24 +79,24 @@ flowchart TB
         FETHY["fethY (如 feth11, BPF 后端注入端)"]
         FETHX["fethX (如 feth10, ServiceOrder[0] + 公网 DNS)"]
         PFANCHOR["pf 子锚点 com.apple/com.androidusbmac (快拒公网 IPv6)"]
-        FLCLASH["Mac FlClash (utun, auto-detect-interface: true)"]
+        TUN["可选 Mac TUN VPN / 代理客户端 (utun*)"]
         APPS["浏览器 / 桌面 GUI / 终端 CLI"]
-        WIFI["en0 内置 Wi-Fi / 外接网卡 (攻防实验专用, 零修改)"]
+        WIFI["内置 Wi-Fi / 其他物理网卡 (零修改)"]
         FETHY <--> FETHX
-        FETHX <--> FLCLASH
-        FLCLASH <--> APPS
-        PFANCHOR -. "防 en0 公网 IPv6 泄漏" .- WIFI
+        FETHX <--> TUN
+        TUN <--> APPS
+        PFANCHOR -. "按需防公网 IPv6 泄漏" .- WIFI
     end
 
     TETHER -- "USB Bulk (RNDIS / CDC-NCM)" --> BRIDGE
     ADBD -. "可选触发 svc usb setFunctions rndis" .- ADBCTL
     BRIDGE <-->|"/dev/bpf*"| FETHY
     IPCC <-->|"命令 / 状态推送 / ADB 协作"| IPCS
-    TETHER -. "若为原生 CDC-NCM (AppleUSBNCM -> enX)" .-> FLCLASH
+    TETHER -. "若为原生 CDC-NCM (AppleUSBNCM -> enX)" .-> TUN
 ```
 
-**核心数据面路径（MVP RNDIS 主通道）**：
-`OPPO 5G` → `rndis0` → `USB Bulk` → `libusb-1.0.a` 异步传输池 → `CRNDISBridge`（RNDIS 拆/组包）→ `/dev/bpf*` → `fethY` ↔ `fethX`（`ServiceOrder[0]` + 公网 DNS）→ **Mac FlClash (`utun`)** → 浏览器 / 桌面软件 / 终端 CLI。
+**核心数据面路径（RNDIS 主通道）**：
+`Android 设备` → `rndis0` → `USB Bulk` → `libusb-1.0.a` 异步传输池 → `CRNDISBridge`（RNDIS 拆/组包）→ `/dev/bpf*` → `fethY` ↔ `fethX`（`ServiceOrder[0]` + 可配置 DNS）→ **可选 Mac TUN 客户端 (`utun*`) 或直连** → 浏览器 / 桌面软件 / 终端 CLI。
 
 ---
 
@@ -107,7 +106,7 @@ flowchart TB
 
 1. **事件驱动热插拔与现代类匹配**：
    - 基于 `IOKit`（`IOServiceAddMatchingNotification` 监听 **`kIOUSBHostDeviceClassName` / `"IOUSBHostDevice"`**，而非遗留的 `kIOUSBDeviceClassName`）实现零轮询低功耗挂载/移除发现，通知绑定至控制面串行队列；
-   - 优先高亮识别 **OPPO Vendor ID `0x22d9`**，同时兼容其他通用 Android 厂商 VID，避免插上其他安卓测试机时不可用。
+   - 厂商无关地识别任意 Android 设备（优先选择已就绪的 RNDIS/CDC-NCM 候选，其次是仅暴露 ADB 的候选），并在 CDC-NCM/ECM 匹配中自动排除 Apple 设备及常见 USB-C 扩展坞/有线网卡 VID（当其未同时暴露 ADB/MTP/PTP 伴随接口时），避免误接管有线以太网适配器。
 2. **RNDIS 复合设备接口描述符匹配与保护**：
    - 使用 `libusb 1.0.29` 原生 API **`libusb_get_active_interface_association_descriptors(dev, &iad_array)`** 与 `libusb_free_interface_association_descriptors(iad_array)` 精确匹配 `(bFirstInterface, bInterfaceCount)`（替代仅能扫描首接口之前描述符的脆弱 `config->extra` 手工解析），命中以下任一 `(Class, SubClass, Protocol)` 组合且配对 Data 类 `(0x0A, 0x00, 0x00)` 时，判定为 **RNDIS 共享设备**：
      - `(0xE0, 0x01, 0x03)`（Wireless Controller / RF / RNDIS）
@@ -197,53 +196,54 @@ flowchart TB
      1. `/NetworkServices/<UUID>`：写入顶层 `UserDefinedName = "Android-USB-Mac"`，以及子字典：
         - `Interface`: `DeviceName = "<fethX>"`、`Hardware = "Ethernet"`、`Type = "Ethernet"`、`UserDefinedName = "Android-USB-Mac"`；
         - `IPv4`: `ConfigMethod = "DHCP"`；
-        - `IPv6`: 默认 `ConfigMethod = "Off"`（避免伪网卡无上游 IPv6 时的无效 RA 等待与双栈抖动；保留后续可配置项）；
-        - **`DNS`（防止穿透 FlClash TUN 的关键配置）**：默认显式写入国内高可用公网 IPv4 DNS **`ServerAddresses = ["223.5.5.5", "119.29.29.29"]`**（设置页支持自定义或切回 DHCP DNS）；
-        - `Proxies`: 注册前先读取当前 `State:/Network/Global/Proxies`，若存在启用且指向本机回环（`127.0.0.1` / `localhost`）的代理配置，自动克隆继承至新服务字典（否则写 `{}`），兼容 FlClash 系统代理模式与 TUN 双开模式（避免置顶后清空 `127.0.0.1:7890` 全局系统代理）。
+        - `IPv6`: 当开启 IPv6 防泄漏或检测到活跃 IPv4 TUN 时设为 `ConfigMethod = "Off"`，否则保留默认/系统配置；
+        - **`DNS`（多区域公网预设与 TUN 兼容）**：提供四档 `DNSPolicy`：`publicGlobal`（`1.1.1.1`, `8.8.8.8`）、`publicChina`（`223.5.5.5`, `119.29.29.29`）、`dhcp`（跟随手机 DHCP）与 `custom`（自定义 IPv4 DNS）；默认通过 `DNSPolicy.localeDefault()` 按系统区域自动选择（`CN` 为 `publicChina`，其余为 `publicGlobal`）；
+        - `Proxies`: 注册前先读取当前 `State:/Network/Global/Proxies`，若存在启用且指向本机回环（`127.0.0.1` / `localhost`）的代理配置，自动克隆继承至新服务字典（否则写 `{}`），兼容本机 HTTP/SOCKS 系统代理与 TUN 双开模式。
      2. **Set 软链接（`__LINK__`）**：调用 `SCPreferencesPathSetLink(prefs, "/Sets/<CurrentSet>/Network/Service/<UUID>", "/NetworkServices/<UUID>")`——`configd` 仅遍历此链接来实例化 `Setup:/Network/Service/<UUID>`，缺失将导致服务完全不生效；
      3. **锁死最高服务优先级**：读取 `/Sets/<CurrentSet>/Network/Global/IPv4/ServiceOrder`，移除已存在的本服务 UUID 后**固定插入索引 `0`**，随后执行 `SCPreferencesCommitChanges` 与 `SCPreferencesApplyChanges`。
-   - **等待 `configd` 原生完成 DHCP（严禁混用 `ipconfig set` 反注销持久化服务）**：写全 `SCPreferences` 三元组（含 `__LINK__`）且 `fethX` 已处于 `IFM_ACTIVE` 时，`configd` 会原生驱动 `<UUID>` 完成 DHCP（含强制 ARP 冲突探测耗时约 **`1.5s–3.0s`**）。提交后监听 `SCDynamicStore` `State:/Network/Service/<UUID>/IPv4`，将等待超时放宽至 **`6s–8s`**。若超时仍未拿到租约，优先通过 `SCPreferencesPathSetValue` 触发一次该服务的 DHCP 重协商（在 Phase 0 `exp3_scprefs_test` 实测确认原生耗时）；**严禁在持久化 `<UUID>` 服务存活期对其混用 `ipconfig set <fethX> DHCP`**（会反注销 `<UUID>` 服务并替换为不在 `ServiceOrder[0]` 内且无公网 DNS 的临时服务）。
-   - **原生 `CDC-NCM` 服务所有权隔离与 IPv4-only 基线**：若当前为系统 `AppleUSBNCM` 接管的 `enX`，`NetworkConfigManager` **绝不新建、也绝不删除**系统的 `/NetworkServices/<SystemUUID>`，仅备份原 `ServiceOrder` 索引、原 `DNS` 与原 **`previousIPv6`** 至 `state.json`，临时将其置顶、写入公网 DNS 并同步临时设为 **`IPv6 = ["ConfigMethod": "Off"]`**（防止 5G 原生公网 IPv6 直接穿透纯 IPv4 的 FlClash TUN），断开时精确还原。
-3. **`pf` 独立子锚点防公网 IPv6 抢跑与泄漏（零修改 `en0`）**：
-   - macOS 的 IPv4 `ServiceOrder[0]` 不控制 IPv6 路由表，且本机 FlClash TUN（`utun4`）为纯 IPv4 TUN、`inet6` 路由表无 `utun4` 路由。无论是 `en0` 连接开启 SLAAC/RA 的无公网实验路由器，还是 `CDC-NCM` 下运营商 5G 下发公网 IPv6，双栈流量均会绕过 FlClash 发生泄漏或 Happy Eyeballs 卡顿。
-   - **解决方案**：严守“零修改 `en0` 配置”红线与“严禁刷写 `/etc/pf.conf` 主规则集”约束，将子锚点迁入系统 `/etc/pf.conf` 默认预挂载的 `anchor "com.apple/*"` 通配空间——命名 **`com.apple/com.androidusbmac`**。只要检测到 FlClash TUN 在线且未接管 IPv6 路由（或按配置开启），由 `HelperDaemon` 执行：
+   - **等待 `configd` 原生完成 DHCP（严禁混用 `ipconfig set` 反注销持久化服务）**：写全 `SCPreferences` 三元组（含 `__LINK__`）且 `fethX` 已处于 `IFM_ACTIVE` 时，`configd` 会原生驱动 `<UUID>` 完成 DHCP。提交后监听 `SCDynamicStore` `State:/Network/Service/<UUID>/IPv4`（过滤 `169.254.x.x` 链路本地地址），默认超时 `15s`（拿到租约即刻返回）；**严禁在持久化 `<UUID>` 服务存活期对其混用 `ipconfig set <fethX> DHCP`**（会反注销 `<UUID>` 服务并替换为不在 `ServiceOrder[0]` 内且丢失配置 DNS 的临时服务）。
+   - **原生 `CDC-NCM` 服务所有权隔离**：若当前为系统 `AppleUSBNCM` 接管的 `enX`，`NetworkConfigManager` **绝不新建、也绝不删除**系统的 `/NetworkServices/<SystemUUID>`，仅备份原 `ServiceOrder` 索引、原 `DNS` 与原 `previousIPv6` 至 `state.json`，按配置临时置顶并调整 DNS / IPv6，断开时精确还原。
+3. **`pf` 独立子锚点防公网 IPv6 抢跑与泄漏（零修改现有物理网卡）**：
+   - macOS 的 IPv4 `ServiceOrder[0]` 不控制 IPv6 路由表，当用户运行纯 IPv4 的 TUN 客户端或连接了广播公网 IPv6 RA 的局域网路由器时，双栈流量可能绕过 TUN 发生泄漏或 Happy Eyeballs 卡顿。
+   - **解决方案**：严守“零修改现有物理网卡配置”与“严禁刷写 `/etc/pf.conf` 主规则集”约束，将子锚点置于系统 `/etc/pf.conf` 默认预挂载的 `anchor "com.apple/*"` 通配空间——命名 **`com.apple/com.androidusbmac`**。当用户开启 IPv6 防泄漏策略时，由 `HelperDaemon` 执行：
      ```pf
      block return out quick inet6 from any to { 2000::/3, 64:ff9b::/96 }
      ```
-     （`block return` 对 TCP 直接回 `TCP RST`、对 UDP 回 `ICMPv6 Unreachable`，双栈回退 `< 1ms` 且覆盖 NAT64 前缀；完全不触碰 `en0` 配置，100% 放行 `fe80::/10`、组播 `ff00::/8` 与局域网二层抓包/注入。）
-   - **启用与引用计数 Token 回滚闭环**：macOS 默认 `pf` 处于 `Disabled` 状态，必须通过 **`pfctl -E -a com.apple/com.androidusbmac -f -`** 一步加载规则并递增启用引用计数，从 `stderr` 解析 `Token : <uint64>` 持久化为 `state.json -> pfToken: String?`；拔线、暂停、休眠或崩溃重启自检时依次执行 **`pfctl -a com.apple/com.androidusbmac -F all`** 与 **`pfctl -X <pfToken>`**（若跨重启内核 Token 已失效则忽略 `EINVAL`；**严禁调用 `pfctl -d`** 关停系统防火墙/共享的 `pf` 实例）。
+     （`block return` 对 TCP 直接回 `TCP RST`、对 UDP 回 `ICMPv6 Unreachable`，双栈回退 `< 1ms` 且覆盖 NAT64 前缀；完全不触碰任何物理网卡配置，100% 放行 `fe80::/10`、组播 `ff00::/8` 与局域网通信。）
+   - **启用与引用计数 Token 回滚闭环**：通过 **`pfctl -E -a com.apple/com.androidusbmac -f -`** 一步加载规则并递增启用引用计数，从 `stderr` 解析 `Token : <uint64>` 持久化为 `state.json -> pfToken: String?`；拔线、暂停、休眠或崩溃重启自检时依次执行 **`pfctl -a com.apple/com.androidusbmac -F all`** 与 **`pfctl -X <pfToken>`**（若跨重启内核 Token 已失效则忽略 `EINVAL`；**严禁调用 `pfctl -d`**）。
 4. **`SCDynamicStore` 动态监听与安全告警**：
    - 监听 `Setup:/Network/Global/IPv4`、`State:/Network/Global/IPv4` 及接口地址变化：
      - **优先级防漂移（带滑窗熔断）**：勾选「保持 USB 为最高网络优先级」时，若 `ServiceOrder[0]` 被外部变动且 USB 仍处于已连接状态，防抖（1s）自动重新置顶；增加滑窗熔断（**30 秒内连续触发 ≥ 3 次则暂停抢占并在 UI 弹告警**），防与企业 VPN 客户端互抢写风暴；
-     - **通用前缀网段重叠告警（适配 Android 11+ 随机子网）**：通过 `getifaddrs()` 对 `fethX` 与所有活跃物理接口执行通用前缀重叠检测 `(ip1 & min(mask1, mask2)) == (ip2 & min(mask1, mask2))`；命中时在菜单栏告警并优先引导：**“检测到与实验网卡网段重叠，请在手机端关闭并重新打开一次「USB 网络共享」（ColorOS 将自动重新随机分配新网段）”**。
+     - **通用前缀网段重叠告警（适配 Android 11+ 随机子网）**：通过 `getifaddrs()` 对 `fethX` 与所有活跃物理接口执行通用前缀重叠检测 `(ip1 & min(mask1, mask2)) == (ip2 & min(mask1, mask2))`；命中时在菜单栏告警并提示用户在手机端关闭并重新打开一次「USB 网络共享」以重新分配网段。
 
-### 4.4 与 Mac 端 FlClash 共存机制与双探针诊断（`ConnectivityProbe`）
+### 4.4 与 Mac 端任意 TUN VPN / 代理共存机制与双探针诊断（`ConnectivityProbe`）
 
 1. **零冲突共存与防 DNS 穿透原理**：
-   - **为何必须配置公网 DNS（`223.5.5.5` / `119.29.29.29`）**：OPPO DHCP Option 6 下发的 DNS 为手机私网网关（如 `192.168.x.1`），而 FlClash TUN 拆分路由显式排除了全部 RFC 1918 私网（且 `fethX` 自身 `/24` 直连路由优先级更高）。若继承私网 DNS，查询包将 100% 绕过 FlClash `utun` 的 `dns-hijack: [any:53]` 直达手机运营商 DNS，导致 Fake-IP 与 `DOMAIN-SUFFIX`/`GEOSITE` 分流全面失效。写入公网 DNS 后：
-     - **FlClash TUN 开启时**：发往 `223.5.5.5:53` 的包命中公网拆分路由进入 `utun`，被 `any:53` 100% 劫持并返回 `198.18.x.x` Fake-IP，分流零泄漏；
-     - **FlClash TUN 关闭时（纯 5G 直连）**：发往 `223.5.5.5:53` 的包直接经默认网关 `fethX` 走 OPPO 5G 访问阿里公共 DNS，直连同样畅通。
-   - **路由切换与存量长连接说明**：Mihomo 内核的 `auto-detect-interface: true` 通过 BSD `AF_ROUTE` 监听无 `RTF_IFSCOPE` 的 `0.0.0.0/0` 默认路由变更。`fethX` 置顶后新建代理连接会立即切至 `fethX`；若切换瞬间 `en0` 仍保持 `UP` 状态，此前已 `IP_BOUND_IF` 绑定在 `en0` 上的存量代理复用长连接可能短时冻结（30–60s），需通过双探针准确识别并提示用户。
-2. **精确 FlClash TUN 判定与双探针诊断模型**：
-   - **精确 FlClash TUN 在线检测（杜绝 `utun0`–`utun3` 假阳性）**：macOS 15.3 系统服务常驻 `utun0`～`utun3`（均为 `UP,RUNNING`），绝不能仅按 `utun*` 存在性判断。必须同时满足：① `utun*` 处于 `IFF_UP | IFF_RUNNING`；② 持有有效 `AF_INET` 地址（典型 `198.18.0.0/15` 或非空 IPv4）；③ 在 `sysctl(NET_RT_DUMP2)` 路由表中持有公网拆分路由（如 `1.0.0.0/8` 或 `0.0.0.0/1`）。
-   - **底层链路探针（`USB Direct Probe`）**：Socket 经 `setsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &fethX_idx, ...)` 强绑 `fethX` 时**严禁传入域名**（否则 `mDNSResponder` 经 FlClash `utun` 返回 `198.18.x.x` Fake-IP 会导致强绑发往 5G 基带 100% 超时黑洞）；必须仅探测 **DHCP 网关 IP** 与国内高可用公网 IPv4 字面量（**`223.5.5.5:443` / `119.29.29.29:443`** TCP 握手，零 DNS 解析），验证 **USB 5G 物理通道本身**；
-   - **系统默认栈探针（`System Stack Probe`）**：不绑网卡，按正常 DNS + HTTP/HTTPS 流程默认探测国内外双通端点（如 `http://connectivitycheck.platform.hicloud.com/generate_204` 或 `https://www.qualcomm.cn/generate_204`），避免关闭 FlClash 纯 5G 直连时因墙外域名误报故障；仅在检测到 FlClash TUN 在线时附加海外连通性参考；
-   - **精准排障提示**：
-     - 底层探针通 + 系统探针首轮超时 + `en0` 在线 + FlClash TUN 在线：提示**“USB 5G 已就绪，存量代理连接仍在切换，可在 FlClash 点击「关闭连接」立即生效或等待自动重连”**；
-     - 底层探针通 + 系统探针持续不通：提示**“USB 5G 通道正常，请检查 Mac 端 FlClash 节点或 DNS 设置”**。
+   - **为何提供公网 DNS 预设（`1.1.1.1 / 8.8.8.8` 或 `223.5.5.5 / 119.29.29.29`）**：Android 手机 DHCP Option 6 下发的 DNS 通常为手机私网网关（如 `192.168.x.1`），而多数分流型 TUN 客户端的拆分路由显式排除了全部 RFC 1918 私网（且 `fethX` 自身 `/24` 直连路由优先级更高）。若继承私网 DNS，查询包将绕过 TUN 的 DNS 劫持直达手机上游 DNS。写入公网 DNS 后：
+     - **TUN 开启时**：发往公网 DNS 53 端口的包命中 TUN 公网路由进入 `utun*`，由 VPN/代理客户端正常接管；
+     - **无 TUN（直连）时**：发往公网 DNS 的包直接经默认网关 `fethX` 通过手机网络解析，直连同样畅通（用户也可切换为跟随手机 DHCP 或自定义 DNS）。
+   - **路由切换与存量长连接说明**：当 `fethX` 置顶后，新连接会立即切至 `fethX`；若切换瞬间其他物理网卡（如 Wi-Fi/有线网卡）仍保持 `UP` 状态，此前绑定在原物理网卡上的存量代理长连接可能短时停滞，双探针可准确识别并给出通用提示。
+2. **通用活跃 TUN 检测、归属识别与双探针诊断模型**：
+   - **通用活跃 `utun` 识别（`activeTUNInterfaces: [TUNInterfaceInfo]`）**：杜绝 macOS 常驻 IPv6-only `utun0`–`utun3` 假阳性，仅当 `utun*` 处于 `IFF_UP | IFF_RUNNING`、持有有效非零 IPv4 地址，且在 `sysctl(NET_RT_DUMP2)` 路由表（支持 XNU 压缩 `RTA_NETMASK`）中持有公网拆分路由（如 `0.0.0.0/1`、`128.0.0.0/1`、`1.0.0.0/8`）或 `0.0.0.0/0` 默认路由或匹配 `PrimaryInterface` 时判定为活跃 TUN。
+   - **两层动态归属识别（零硬编码客户端名称）**：
+     - Layer 1：查询 `SCDynamicStore` `State:/Network/Service/*/IPv4` → `Setup:/Network/Service/<UUID>` `UserDefinedName`（覆盖 NetworkExtension / App Store VPN）；
+     - Layer 2：通过 `CRNDISBridge/tun_owner.c` 调用 `<libproc.h>`（`SOCKINFO_KERN_CTL` 匹配 `com.apple.net.utun_control` 且 `kcsi_unit == N + 1`）反查持有该 `utunN` 控制套接字的进程，并解析所在 `.app` 的 `CFBundleDisplayName` / `CFBundleName`（回退进程名；无法解析时显示 `utunN`），结果带缓存避免热路径开销。
+   - **底层链路探针（`USB Direct Probe`）**：Socket 经 `IP_BOUND_IF` 强绑 `fethX` 时**严禁传入域名**（防被 TUN Fake-IP 误导），仅探测 DHCP 网关 IP 与多区域公网 IPv4 字面量（全球优先 `1.1.1.1:443` / `8.8.8.8:443`，回退 `223.5.5.5:443` / `119.29.29.29:443`），任一连通即证明 USB 物理链路正常；
+   - **系统默认栈探针（`System Stack Probe`）**：按正常系统 DNS + HTTP/HTTPS 栈探测全球与国内均可稳定访问的端点（`http://captive.apple.com/hotspot-detect.html`，回退 `https://cp.cloudflare.com/generate_204` / `https://www.gstatic.com/generate_204`）；
+   - **精准排障提示**：区分底层通道通但系统栈受存量代理连接影响、底层通道通但当前 VPN/代理或 DNS 异常、以及底层 USB 通道异常三类场景，给出不含特定厂商绑定的通用建议。
 
 ### 4.5 可选 ADB 自动触发增强（`ADBTriggerController`）
 
 1. **为何放在用户态 App 而非 root Helper**：
-   - Android USB 调试授权密钥位于当前登录用户的 `~/.android/adbkey`；由 root Helper 调用 `adb` 会生成新密钥并在 OPPO 手机上反复弹出授权框、破坏信任关系。
-2. **跨进程闭环触发、冷却期防循环与 ColorOS 15 兼容回退**：
+   - Android USB 调试授权密钥位于当前登录用户的 `~/.android/adbkey`；由 root Helper 调用 `adb` 会生成新密钥并在手机上反复弹出授权框、破坏信任关系。
+2. **跨进程闭环触发、冷却期防循环与通用 ROM 兼容回退**：
    - **15 秒手动关闭冷却期（`recentDisconnectCooldown`）**：`HelperDaemon` 按设备 `SerialNumber` / 物理端口 `locationID` 记录最近一次从 `Connected` 退出的时间戳。若用户在手机通知栏**手动关闭**「USB 网络共享」导致设备重枚举为普通充电/MTP+ADB 模式，只要距上次 `Connected` 退出不足 **15 秒**，直接静默停留在 `WaitingUserToggle`，**绝不反手用 ADB 重新打开共享，也不弹通知打扰**；
    - **跨进程触发闭环**：超过冷却期且检测到 Android 设备无 RNDIS/NCM 接口时，若存在已连接的 App IPC 客户端且用户开启了 ADB 增强，Helper 下发 `adbTriggerRequested(usbSerial, locationID)`（若无活跃 IPC 客户端则直接转入 `WaitingUserToggle`，不挂死）；
-   - **避免抢跑 macOS 配件授权弹窗**：App 收到触发请求后，先检查本地 `adb` 可用性（`/opt/homebrew/bin/adb`、`PATH` 或自定义路径），等待 `adb devices` 出现处于 `device`（已授权）状态的设备后再开始计时（避免 500ms 硬超时抢跑 Apple Silicon“允许配件连接？”系统弹窗）；
-   - **命令与 ColorOS 15 `SecurityException` 平滑回退**：
-     1. 优先执行 **`adb -s <serial> shell svc usb setFunctions rndis`**（Android `UsbManager.SETTABLE_FUNCTIONS` 仅允许单一功能位且不包含 `FUNCTION_ADB`，传入 `rndis,adb` 在 Android 9–15 上会 100% 抛 `IllegalArgumentException`；USB 调试已开启时传入 `rndis`，系统 `UsbDeviceManager` 会在内部自动保留 `,adb` 功能位），等待最多 3 秒观察接口出现；
-     2. 若在未 Root 的 ColorOS 15 上返回非 0 退出码或 stderr 命中 `SecurityException`（`MANAGE_USB` 权限拦截），立即停止重试，可选执行公开标准隐式 Action **`adb -s <serial> shell am start -a android.settings.TETHER_SETTINGS`**（返回非 0 再回退 `-a android.settings.WIRELESS_SETTINGS`）辅助拉起手机共享设置页，避免硬编码内部类名在 ColorOS 15 上抛 `SecurityException` / `ActivityNotFoundException`；
-     3. 无论何种失败（未装 `adb`、未开调试、未授权、被系统拦截或超时），App 均向 Helper 回报 `adbTriggerCompleted(outcome)`，并在 Mac 端仅弹出一次温和系统通知：“请在 OPPO 手机通知栏手动开启「USB 网络共享」”，绝不后台循环轰炸。
+   - **避免抢跑 macOS 配件授权弹窗**：App 收到触发请求后，先检查本地 `adb` 可用性（`/opt/homebrew/bin/adb`、`/usr/local/bin/adb`、`/opt/local/bin/adb`、`~/Library/Android/sdk/platform-tools/adb`、`PATH` 或自定义路径），等待 `adb devices` 出现处于 `device`（已授权且非 `emulator-*`）状态的设备后再开始计时；
+   - **命令与 `SecurityException` 平滑回退**：
+     1. 优先执行 **`adb -s <serial> shell svc usb setFunctions rndis`**（Android `UsbManager.SETTABLE_FUNCTIONS` 仅允许单一功能位且不包含 `FUNCTION_ADB`，传入 `rndis,adb` 在 Android 9–15 上会抛 `IllegalArgumentException`；USB 调试已开启时传入 `rndis`，系统 `UsbDeviceManager` 会在内部自动保留 `,adb` 功能位），等待最多 3 秒观察接口出现；
+     2. 若返回非 0 退出码或 stderr 命中 `SecurityException`（`MANAGE_USB` 权限拦截），立即停止重试，可选执行公开标准隐式 Action **`adb -s <serial> shell am start -a android.settings.TETHER_SETTINGS`**（返回非 0 再回退 `-a android.settings.WIRELESS_SETTINGS`）辅助拉起手机共享设置页；
+     3. 无论何种失败（未装 `adb`、未开调试、未授权、被系统拦截或超时），App 均向 Helper 回报 `adbTriggerCompleted(outcome)`，并在 Mac 端仅弹出一次温和系统通知：“请在 Android 手机通知栏手动开启「USB 网络共享」”，绝不后台循环轰炸。
 
 ---
 
@@ -284,7 +284,7 @@ MVP 阶段聚焦稳定性与零过度设计，**直接采用标准 `launchd` Dae
   - `runDiagnostics()`：立即执行双探针诊断并返回结构化结果；
   - `resetNetworkState()`：触发幂等网络清理与回滚。
 - **Helper → App 推送事件**：
-  - `stateChanged(ConnectionSnapshot)`：状态机状态、设备型号、协议类型（RNDIS/NCM）、网卡名（`fethX`/`enX`）、获取到的 IPv4/网关/DNS、当前系统主出口 `PrimaryInterface`、`pf` 锚点状态与 FlClash TUN 精确在线态；
+  - `stateChanged(ConnectionSnapshot)`：状态机状态、设备型号、协议类型（RNDIS/NCM）、网卡名（`fethX`/`enX`）、获取到的 IPv4/网关/DNS、当前系统主出口 `PrimaryInterface`、`pf` 锚点状态与动态识别的活跃 TUN 列表 `activeTUNInterfaces: [TUNInterfaceInfo]`；
   - `adbTriggerRequested(usbSerial, locationID)`：请求用户态 App 执行单次 ADB 共享触发；
   - `metricsUpdated(TrafficMetrics)`：每秒实时 `rxBps`、`txBps`、累计流量、丢包计数；
   - `warningRaised(DiagnosticWarning)`：网段冲突（含重开共享建议）、存量代理连接切换提示、USB 断开异常等。
@@ -296,12 +296,12 @@ MVP 阶段聚焦稳定性与零过度设计，**直接采用标准 `launchd` Dae
 ```mermaid
 stateDiagram-v2
     [*] --> Idle
-    Idle --> DeviceDetected: "USB 接入 OPPO/Android 设备"
+    Idle --> DeviceDetected: "USB 接入 Android 设备"
     DeviceDetected --> NegotiatingLink: "已发现 RNDIS / CDC-NCM 接口"
     DeviceDetected --> WaitingUserToggle: "冷却期内(15s) / 无活跃 IPC / 未开 ADB 增强"
     DeviceDetected --> AdbTriggering: "超冷却期 且 有活跃 App 且 开启 ADB 增强"
     AdbTriggering --> NegotiatingLink: "出现 RNDIS / NCM 接口"
-    AdbTriggering --> WaitingUserToggle: "ColorOS 拦截 / 未授权 / 超时 (回退通知)"
+    AdbTriggering --> WaitingUserToggle: "系统权限拦截 / 未授权 / 超时 (回退通知)"
     WaitingUserToggle --> NegotiatingLink: "用户手动开启 USB 共享"
     NegotiatingLink --> ConfiguringNetwork: "RNDIS 握手+feth/BPF就绪 或 原生 NCM enX就绪"
     ConfiguringNetwork --> Connected: "SCPreferences 三元组置顶 + DHCP 获取 IP + pf 锚点"
@@ -350,14 +350,14 @@ stateDiagram-v2
 - **下拉面板（Popover，克制极简）**：
   1. 顶部栏：连接状态标题 + 一键开启/暂停 Toggle；
   2. 指标行：实时 `↓ / ↑` 速率（仅已连接时活跃）；
-  3. 详情卡片：手机型号（如 `OPPO Find X9 Pro`）、协议（`RNDIS` / `CDC-NCM`）、USB 网卡与 IPv4/DNS、系统主默认出口（`PrimaryInterface`）、FlClash TUN 精确在线标识；
+  3. 详情卡片：设备名、协议（`RNDIS` / `CDC-NCM`）、USB 网卡与 IPv4/DNS、系统主默认出口（`PrimaryInterface`）、通用 `VPN / 代理 TUN` 状态（动态显示归属应用与 `utunX`，无 TUN 时中性显示「无（直连）」）；
   4. 动态告警条（仅存在异常时渲染）：例如网段重叠提醒（附重开共享指引）、存量代理连接切换提示、手动开启共享提示、双探针排障结果；
   5. 底部快捷入口：`运行诊断`、`设置...`、`退出`。
 - **设置窗口（`Settings` Scene）**：
   - **macOS 15 焦点与状态管理规范**：`MenuBarView` 中使用 `@Environment(\.openSettings) private var openSettings`（避免 `LSUIElement = true` 下 `SettingsLink` 打开的设置窗藏于前台应用背后失焦），点击“设置...”时依次执行 `NSApp.activate(ignoringOtherApps: true)`（必要时临时切 `.regular` 并在设置窗关闭时切回 `.accessory`）与 `openSettings()`，并收起 Popover；`AppViewModel` 明确标注 **`@MainActor @Observable final class AppViewModel`**（摒弃旧版 `ObservableObject`，严禁在 `@Observable` 类内使用 `@AppStorage`，持久化配置统一经 IPC 与 Helper 同步）。
   - 开机自动启动（`SMAppService.mainApp`，基于 `/Applications/AndroidUSBMac.app` 签名 Bundle）；
   - 保持 USB 为最高网络优先级（默认开启）；
-  - DNS 配置策略：默认公网防穿透（`223.5.5.5, 119.29.29.29`，推荐用于 FlClash TUN）/ 自定义 IPv4 DNS / 继承 DHCP DNS；
+  - DNS 配置策略：全球公网（`1.1.1.1, 8.8.8.8`）/ 中国公网（`223.5.5.5, 119.29.29.29`）/ 跟随手机 DHCP / 自定义 IPv4 DNS（默认按系统区域自动选择）；
   - USB 激活时自动开启 `pf` 公网 IPv6 防泄漏锚点（默认开启，零修改 `en0`）；
   - 可选增强：开启「尝试通过 ADB 自动开启 USB 网络共享」+ 显示当前 `adb` 检测状态与路径；
   - 维护工具：导出诊断日志、一键重置网络状态。
@@ -380,28 +380,32 @@ Android-USB-Mac/
 │       ├── research-report.md           # 前期调研报告
 │       ├── arch-review-v1.md            # v1.0 一轮实机核验报告
 │       └── arch-review-v2.md            # v2.0 二轮实机核验报告
-├── Package.swift                        # SwiftPM 工程定义 (macOS 15+, arm64, 静态链接 libusb-1.0.a)
+├── Package.swift                        # SwiftPM 工程定义 (macOS 15+, arm64/x86_64, 动态解析静态 libusb-1.0.a)
 ├── Sources/
 │   ├── CRNDISBridge/                    # C17 高性能数据面静态库
 │   │   ├── include/
-│   │   │   └── rndis_bridge.h           # 暴露给 Swift 的稳定 C ABI（启停 / 原子统计 / peer 鉴权）
+│   │   │   └── rndis_bridge.h           # 暴露给 Swift 的稳定 C ABI（启停 / 原子统计 / peer 鉴权 / TUN 归属）
 │   │   ├── rndis_protocol.c             # RNDIS 串行控制状态机 / OID / 多包聚合拆装包 (DataOffset+8)
-│   │   ├── usb_async.c                  # libusb-1.0.a 异步 RX/TX 池 / 原生 IAD API / auto_detach=0 / ZLP
-│   │   ├── feth_bpf.c                   # net.link.fake 6 项校验 / 显式 feth10..98 / 160B SIOCSDRVSPEC / O_NONBLOCK BPF
+│   │   ├── usb_async.c                  # libusb-1.0.a 异步 RX/TX 池 / 原生 IAD API / auto_detach=0 / ZLP / 扩展坞排除
+│   │   ├── feth_bpf.c                   # net.link.fake 校验 / 显式 feth10..98 / 160B SIOCSDRVSPEC / O_NONBLOCK BPF
 │   │   ├── peer_auth.c                  # SOL_LOCAL + LOCAL_PEERCRED + mbr_check_membership + loginwindow 过滤
-│   │   └── bridge_engine.c              # stop_pipe + poll/kqueue 双线程、libusb 取消排空与原子统计
+│   │   ├── tun_owner.c                  # libproc SOCKINFO_KERN_CTL (com.apple.net.utun_control) 进程归属查询
+│   │   └── bridge_engine.c              # stop_pipe + kqueue/select 双线程、libusb 取消排空与原子统计
 │   ├── SharedIPC/                       # App 与 Helper 共享的数据模型与长度前缀 JSON IPC 协议 (全量 Sendable)
 │   │   ├── IPCMessages.swift
-│   │   ├── AppConfig.swift
-│   │   └── ConnectionModels.swift
-│   ├── HelperDaemon/                    # root launchd 特权守护进程 (@main + SerialExecutor Actor)
-│   │   ├── HelperDaemonMain.swift       # @main 入口 + dispatchMain()
+│   │   ├── IPCFraming.swift
+│   │   ├── AppConfig.swift              # DNSPolicy (publicGlobal/publicChina/custom/dhcp) + IPCConstants
+│   │   └── ConnectionModels.swift       # TUNInterfaceInfo + ConnectionSnapshot + DiagnosticsReport
+│   ├── HelperDaemonCore/                # 可单测特权守护进程核心库 (Swift 6.1 Actor)
+│   │   ├── DispatchQueueExecutor.swift
 │   │   ├── HelperCoordinator.swift      # 自定义 DispatchQueueExecutor Actor 核心状态机
 │   │   ├── USBDeviceMonitor.swift       # IOUSBHostDevice 热插拔 + NCM 异步反查 + 完整休眠应答契约
-│   │   ├── NetworkConfigManager.swift   # SCPreferences 三元组 + 6s-8s DHCP + Proxies 继承 + com.apple/com.androidusbmac
-│   │   ├── ConnectivityProbe.swift      # 纯 IP 字面量 Direct Probe + 双通 Stack Probe + 路由表检测
-│   │   ├── StateStore.swift             # registeredSetID / pfToken / owned & borrowed 快照与幂等清理
+│   │   ├── NetworkConfigManager.swift   # SCPreferences 三元组 + 15s DHCP + Proxies 继承 + com.apple/com.androidusbmac
+│   │   ├── ConnectivityProbe.swift      # 多区域纯 IP Direct Probe + 全球 Stack Probe + 通用活跃 TUN 探测
+│   │   ├── StateStore.swift             # registeredSetID / pfToken / owned & borrowed 快照与 0700/0600 权限
 │   │   └── HelperIPCServer.swift        # launch_activate_socket("ipc") 服务端
+│   ├── HelperDaemon/                    # 薄 @main 入口可执行目标
+│   │   └── HelperDaemonMain.swift       # @main 入口 + 全生命周期保活 + dispatchMain()
 │   ├── AndroidUSBMacApp/                # 登录用户态 SwiftUI 菜单栏应用
 │   │   ├── AndroidUSBMacApp.swift
 │   │   ├── MenuBarView.swift            # MenuBarExtra + openSettings 聚焦激活
@@ -432,13 +436,13 @@ Android-USB-Mac/
 | 风险点 | 影响等级 | 缓解策略 |
 | :--- | :---: | :--- |
 | **XNU `if_fake_request` 160B ABI 跨大版本变动导致 `SIOCSDRVSPEC` 报 `EINVAL`** | 高 | 源码中 `_Static_assert(sizeof == 0xa0)` 严格校验，并保留 `posix_spawn("/sbin/ifconfig", [hostIf, "peer", bpfIf])` 自动回退 |
-| **OPPO DHCP 私网 DNS 穿透 FlClash TUN 导致 Fake-IP 与分流失效** | 高 | `SCPreferences` 默认写入公网 DNS `223.5.5.5` / `119.29.29.29`，兼顾 FlClash TUN 劫持与纯 5G 直连；设置页支持按需切换 |
-| **root Helper 动态链接用户可写 Homebrew `libusb.dylib` 引发本地提权（LPE）** | 高 | 强制静态链接 `/opt/homebrew/lib/libusb-1.0.a`，Helper 以 `root:wheel 0755` 安装至 `/Library/PrivilegedHelperTools/` |
-| **公网 IPv6 绕过纯 IPv4 FlClash TUN 泄漏（`en0` 实验 AP 或 `CDC-NCM` 5G IPv6）** | 高 | 零修改 `en0`，由 Helper 通过 `pfctl -E -a com.apple/com.androidusbmac -f -` 加载 `block return out quick inet6 from any to { 2000::/3, 64:ff9b::/96 }` 并持久化 `pfToken` 供 `-X` 回滚；`CDC-NCM` 借用模式同步临时关闭 `IPv6` |
+| **手机 DHCP 私网 DNS 穿透分流型 TUN 导致 Fake-IP 与分流失效** | 高 | `SCPreferences` 默认按区域写入公网 DNS（全球 `1.1.1.1 / 8.8.8.8`、中国 `223.5.5.5 / 119.29.29.29`），兼顾 TUN 劫持与直连；设置页支持按需切换至 DHCP 或自定义 DNS |
+| **root Helper 动态链接用户可写 Homebrew `libusb.dylib` 引发本地提权（LPE）** | 高 | 强制静态链接 `libusb-1.0.a`（`otool -L` 门禁仅允许 `/usr/lib/*` 与 `/System/Library/*`），Helper 以 `root:wheel 0755` 安装至 `/Library/PrivilegedHelperTools/` |
+| **公网 IPv6 绕过纯 IPv4 TUN 泄漏（局域网 RA 或移动网络原生 IPv6）** | 高 | 零修改现有物理网卡，由 Helper 通过 `pfctl -E -a com.apple/com.androidusbmac -f -` 加载 `block return out quick inet6 from any to { 2000::/3, 64:ff9b::/96 }` 并持久化 `pfToken` 供 `-X` 回滚；按配置或活跃 TUN 协同管理 `IPv6` |
 | **RNDIS 协议细节踩坑（`DataOffset + 8`、RX `OVERFLOW`、整包无 ZLP 卡顿、单播 MAC 过滤、`auto_detach` 整机重枚举）** | 高 | RX 按 `host_max_transfer_size` 分配，TX 统一加 `LIBUSB_TRANSFER_ADD_ZERO_PACKET`，`host_mac` 绑定至 `fethX`，显式设 `auto_detach = 0` 并改用 `libusb 1.0.29` 原生 IAD API |
-| **停机清理时 BPF 无限阻塞死锁或 `libusb` 异步回调 Use-After-Free** | 高 | `bpf_fd` 设 `O_NONBLOCK` 配合 `stop_pipe + poll/kqueue` 可唤醒退出；线程 1 执行 `libusb_interrupt_event_handler` + `libusb_cancel_transfer` 排空至 `in_flight_count == 0` 后再释放句柄 |
-| **`feth` 无 IOKit 节点导致 `configd` DHCP 延迟，或混用 `ipconfig set` 反注销持久化服务** | 中 | 写全 `SCPreferences` 三元组（含 `__LINK__`）并将等待超时放宽至 `6s–8s`；严禁在 `<UUID>` 服务存活期调用 `ipconfig set <fethX> DHCP` |
-| **手机手动关共享引发 ADB 重枚举死循环，或 ColorOS 15 抛 `SecurityException` / `IllegalArgumentException`** | 中 | 引入按设备 15 秒 `recentDisconnectCooldown` 冷却期；ADB 仅传单功能位 `svc usb setFunctions rndis`，遇拦截静默回退并可选拉起标准隐式 Action `android.settings.TETHER_SETTINGS` |
+| **停机清理时 BPF 无限阻塞死锁或 `libusb` 异步回调 Use-After-Free** | 高 | `bpf_fd` 设 `O_NONBLOCK` 配合 `stop_pipe + kqueue/select` 可唤醒退出；线程 1 执行 `libusb_interrupt_event_handler` + `libusb_cancel_transfer` 排空至 `in_flight_count == 0` 后再释放句柄 |
+| **`feth` 无 IOKit 节点导致 `configd` DHCP 延迟，或混用 `ipconfig set` 反注销持久化服务** | 中 | 写全 `SCPreferences` 三元组（含 `__LINK__`）并将等待超时放宽至 `15s`（过滤 `169.254.*`）；严禁在 `<UUID>` 服务存活期调用 `ipconfig set <fethX> DHCP` |
+| **手机手动关共享引发 ADB 重枚举死循环，或厂商 ROM 抛 `SecurityException` / `IllegalArgumentException`** | 中 | 引入按设备 15 秒 `recentDisconnectCooldown` 冷却期；ADB 仅传单功能位 `svc usb setFunctions rndis`，遇拦截静默回退并可选拉起标准隐式 Action `android.settings.TETHER_SETTINGS` |
 | **MacBook 合盖休眠死网卡黑洞或空闲休眠卡顿 30 秒** | 中 | 注册 `IORegisterForSystemPower`：对 `kIOMessageCanSystemSleep` 立即 `IOAllowPowerChange`，`kIOMessageSystemWillSleep` 原子清理后放行，唤醒 `500ms` 后重扫重建且严禁对唤醒消息调用 `IOAllowPowerChange` |
 | **高吞吐下载下 BPF 缓冲与 `read()` 长度不匹配或丢包** | 中 | 严格遵循 `BIOCSBLEN`（512 KB 上限）→ 读回实际 `blen` → `BIOCSETIF` → `BIOCPROMISC` 时序；16–32 个异步 RX Transfer 流水线并暴露 `drops` 指标 |
 
@@ -446,10 +450,10 @@ Android-USB-Mac/
 
 ## 十、分阶段实施路线图与验证矩阵
 
-| 阶段 | 核心交付内容 | 实机验证标准（MacBook Air M4 + OPPO Find X9 Pro） |
+| 阶段 | 核心交付内容 | 实机验证标准（macOS 15+ & Android 设备） |
 | :--- | :--- | :--- |
-| **Phase 0：编码前最小可行性验证（30–45 分钟）** | ① 30 行 C 小程序验证 `SIOCIFCREATE` 显式创建 `feth10`/`feth11` + 160B `SIOCSDRVSPEC` 绑定/销毁；② 真机 `ioreg` 与最小 `libusb` 探针（`auto_detach = 0` + 原生 IAD API）采集 OPPO Find X9 Pro 描述符、`MaxTransferSize`、`host_mac` 及 `adb shell svc usb setFunctions rndis` 实况；③ 实测完整 `SCPreferences` 三元组（含 `__LINK__` + `223.5.5.5`）原生 DHCP 耗时（目标 `6s–8s` 内完成，不调 `ipconfig set`）+ FlClash `utun` 路由/DNS 闭环 | 确认 160B `ioctl` 与 `status: active` 通过、钉死 OPPO 真机 RNDIS 实际参数与 ColorOS 15 ADB 行为、验证 `configd` DHCP 与 FlClash Fake-IP 零泄漏 |
-| **Phase 1：数据面 CLI PoC** | 完成 `CRNDISBridge`（静态 `libusb-1.0.a` + `auto_detach = 0` + 原生 IAD API + RNDIS 串行控制面 + `DataOffset+8` 多包拆解 + ZLP + `feth` 6 项开关校验 + `O_NONBLOCK` BPF + `stop_pipe` 停机排空）及最小 CLI 启动器 | 无需关 SIP/装 `.kext`，插线点开 OPPO USB 共享后 `fethX` 拿到 IP 并可高速测速、连续传输与拔线清理无死锁/崩溃；`CRNDISBridgeTests` 边界单测通过 |
-| **Phase 2：系统网络注册、防泄漏与 FlClash 联调** | 完成 `NetworkConfigManager`（`SCPreferences` 三元组、`6s–8s` 原生 DHCP 等待、`Proxies` 回环代理继承、公网 DNS、`com.apple/com.androidusbmac` `pfctl -E/-X` 引用计数闭环、`ServiceOrder` 防漂移熔断、崩溃快照自愈） | 断开/关闭 `en0`、连接无公网且发 RA 的实验 AP 或使用 `CDC-NCM` 时，外网、IPv4/IPv6 与 DNS 均稳定无泄漏；开启 Mac **FlClash TUN** 后浏览器与终端 CLI 均按既有规则 Fake-IP 分流上网 |
-| **Phase 3：Helper + IPC + `.app` 菜单栏应用** | 完成 `HelperDaemon`（`@main` + `DispatchQueueExecutor` Actor + `IORegisterForSystemPower` 完整应答契约）、`launchd` Socket Activation（`RunAtLoad` + `KeepAlive` + `80`/`432`）+ `SOL_LOCAL` / `mbr_check_membership` 鉴权、`StateStore`（含 `registeredSetID` / `pfToken`）、`ConnectivityProbe`（纯 IP 字面量 Direct Probe + 双通 Stack Probe）与封装至 `/Applications/AndroidUSBMac.app` 的 SwiftUI 应用（`@Observable` + `openSettings` 聚焦） | 免敲命令点击开启/暂停；实时速率、主出口与 FlClash 状态准确；拔线/合盖休眠自动清理且空闲休眠不卡顿 30 秒，唤醒/连回原 Wi-Fi 立即恢复上网；断电重启无需开 UI 即可自愈 |
+| **Phase 0：编码前最小可行性验证** | ① `SIOCIFCREATE` 显式创建 `feth` 对 + 160B `SIOCSDRVSPEC` 绑定/销毁；② 最小 `libusb` 探针（`auto_detach = 0` + 原生 IAD API）采集 Android RNDIS 描述符、`MaxTransferSize`、`host_mac` 及 `adb shell svc usb setFunctions rndis` 实况；③ 实测完整 `SCPreferences` 三元组（含 `__LINK__` + 公网 DNS）原生 DHCP 与 TUN 路由/DNS 闭环 | 确认 160B `ioctl` 与 `status: active` 通过、核实 Android RNDIS 参数与 ADB 行为、验证 `configd` DHCP 与 TUN 代理零泄漏 |
+| **Phase 1：数据面 CLI PoC** | 完成 `CRNDISBridge`（静态 `libusb-1.0.a` + `auto_detach = 0` + 原生 IAD API + RNDIS 串行控制面 + `DataOffset+8` 多包拆解 + ZLP + `feth` 开关校验 + `O_NONBLOCK` BPF + `stop_pipe` + `kqueue/select` 停机排空）及最小 CLI 启动器 | 无需关 SIP/装 `.kext`，插线点开 Android USB 共享后 `fethX` 拿到 IP 并可高速测速、连续传输与拔线清理无死锁/崩溃；`CRNDISBridgeTests` 边界单测通过 |
+| **Phase 2：系统网络注册、防泄漏与 TUN 联调** | 完成 `NetworkConfigManager`（`SCPreferences` 三元组、`15s` 原生 DHCP 等待、`Proxies` 回环代理继承、多区域公网 DNS、`com.apple/com.androidusbmac` `pfctl -E/-X` 引用计数闭环、`ServiceOrder` 防漂移熔断、崩溃快照自愈） | 断开/关闭现有 Wi-Fi、连接无公网且发 RA 的局域网路由器或使用 `CDC-NCM` 时，外网、IPv4/IPv6 与 DNS 均稳定无泄漏；开启任意 Mac TUN VPN/代理客户端均可按规则正常出站 |
+| **Phase 3：Helper + IPC + `.app` 菜单栏应用** | 完成 `HelperDaemon`（`@main` + `DispatchQueueExecutor` Actor + `IORegisterForSystemPower` 完整应答契约）、`launchd` Socket Activation（`RunAtLoad` + `KeepAlive` + `80`/`432`）+ `SOL_LOCAL` / `mbr_check_membership` 鉴权、`StateStore`（含 `registeredSetID` / `pfToken`）、`ConnectivityProbe`（多区域纯 IP Direct Probe + 全球 Stack Probe + 通用 `utun` 归属识别）与封装至 `/Applications/AndroidUSBMac.app` 的 SwiftUI 应用（`@Observable` + `openSettings` 聚焦） | 免敲命令点击开启/暂停；实时速率、主出口与通用 TUN 状态准确；拔线/合盖休眠自动清理且空闲休眠不卡顿 30 秒，唤醒/连回原 Wi-Fi 立即恢复上网；断电重启无需开 UI 即可自愈 |
 | **Phase 4：可选增强与完善** | 合入 `ADBTriggerController`（跨进程 IPC 闭环 + 15s 冷却期 + `rndis` + `TETHER_SETTINGS` 隐式 Action 回退）、原生 `CDC-NCM` 借用所有权与 IPv6 备份还原逻辑、日志导出与安装/卸载脚本 | 手机手动关共享不循环打扰；开启 USB 调试时可自动尝试触发共享并平滑回退；卸载脚本干净清除 Helper、plist、Socket 与全部网络/`pf` Token 痕迹 |

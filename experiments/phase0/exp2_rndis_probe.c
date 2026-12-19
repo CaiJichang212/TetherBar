@@ -150,7 +150,7 @@ static void probe_rndis_device(libusb_device *dev, const struct libusb_device_de
         printf("  [ERR] libusb_open failed: %s\n", libusb_error_name(r));
         return;
     }
-    libusb_set_auto_detach_kernel_driver(h, 1);
+    libusb_set_auto_detach_kernel_driver(h, 0);
 
     int claimed_ctrl = 0, claimed_data = 0;
     if ((r = libusb_claim_interface(h, ctrl_if)) < 0) {
@@ -259,10 +259,9 @@ int main(void) {
     for (ssize_t i = 0; i < cnt; i++) {
         struct libusb_device_descriptor desc;
         if (libusb_get_device_descriptor(list[i], &desc) != 0) continue;
-        printf("\nDevice %zd: VID=0x%04x PID=0x%04x class=0x%02x sub=0x%02x proto=0x%02x%s\n",
+        printf("\nDevice %zd: VID=0x%04x PID=0x%04x class=0x%02x sub=0x%02x proto=0x%02x\n",
                i, desc.idVendor, desc.idProduct,
-               desc.bDeviceClass, desc.bDeviceSubClass, desc.bDeviceProtocol,
-               desc.idVendor == 0x22d9 ? "  <-- OPPO" : "");
+               desc.bDeviceClass, desc.bDeviceSubClass, desc.bDeviceProtocol);
         probe_rndis_device(list[i], &desc);
     }
     if (list) libusb_free_device_list(list, 1);

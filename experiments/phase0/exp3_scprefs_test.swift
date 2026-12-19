@@ -1,13 +1,13 @@
 import Foundation
 import SystemConfiguration
 
-let stateFile = "/Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/experiments/phase0/.exp3_uuid"
+let stateFile = "/tmp/android-usb-mac-exp3.uuid"
 let appID = "com.androidusbmac.exp3" as CFString
 
 func usage() {
     print("""
     Usage:
-      sudo ./exp3_scprefs_test add <fethX>   # Register SCPreferences triplet + ServiceOrder[0] + DNS 223.5.5.5
+      sudo ./exp3_scprefs_test add <fethX>   # Register SCPreferences triplet + ServiceOrder[0] + DNS 1.1.1.1 / 8.8.8.8
       sudo ./exp3_scprefs_test remove        # Roll back the registered test service cleanly
       ./exp3_scprefs_test status [fethX]     # Inspect CurrentSet, ServiceOrder, Global/Interface IPv4 & DNS
     """)
@@ -91,7 +91,7 @@ func cmdAdd(_ feth: String) {
             "ConfigMethod": "Off"
         ],
         "DNS": [
-            "ServerAddresses": ["223.5.5.5", "119.29.29.29"]
+            "ServerAddresses": ["1.1.1.1", "8.8.8.8"]
         ],
         "Proxies": [String: Any]()
     ]
@@ -120,7 +120,7 @@ func cmdAdd(_ feth: String) {
         exit(1)
     }
     try? uuid.write(toFile: stateFile, atomically: true, encoding: .utf8)
-    print("[OK] Registered UUID=\(uuid) for \(feth) at ServiceOrder[0] with DNS [223.5.5.5, 119.29.29.29]")
+    print("[OK] Registered UUID=\(uuid) for \(feth) at ServiceOrder[0] with DNS [1.1.1.1, 8.8.8.8]")
     print("     Tip: Check in 800ms whether configd started DHCP automatically, else run: sudo ipconfig set \(feth) DHCP")
 }
 
