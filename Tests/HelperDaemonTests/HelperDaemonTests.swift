@@ -43,8 +43,8 @@ struct CooldownAndStateMachineTests {
     @Test("15s cooldown blocks immediate re-trigger and expires cleanly")
     func cooldownWindow() {
         var tracker = CooldownTracker(cooldownSeconds: 15.0)
-        let key = DeviceKey(serial: "OPPO-1234", locationID: 0x0110_0000)
-        let otherKey = DeviceKey(serial: "OPPO-5678", locationID: 0x0120_0000)
+        let key = DeviceKey(serial: "ANDROID-1234", locationID: 0x0110_0000)
+        let otherKey = DeviceKey(serial: "ANDROID-5678", locationID: 0x0120_0000)
         let t0 = Date(timeIntervalSince1970: 1_000)
 
         #expect(!tracker.isInCooldown(for: key, at: t0))
@@ -74,13 +74,24 @@ struct CooldownAndStateMachineTests {
         #expect(!StateMachineRules.isValidTransition(from: .disconnecting, to: .connected))
     }
 
-    @Test("OPPO VID 0x22d9 candidate is prioritized")
+    @Test("Vendor-agnostic candidate selection prioritizes tethering-ready devices over ADB-only devices")
     func candidatePriority() {
-        let candidates: [(vid: UInt16, hasTethering: Bool)] = [
+        let twoTethering: [(vid: UInt16, hasTethering: Bool)] = [
             (vid: 0x18D1, hasTethering: true),
             (vid: 0x22D9, hasTethering: true),
         ]
-        #expect(StateMachineRules.selectPreferredCandidateIndex(from: candidates) == 1)
+        #expect(StateMachineRules.selectPreferredCandidateIndex(from: twoTethering) == 0)
+
+        let adbThenTethering: [(vid: UInt16, hasTethering: Bool)] = [
+            (vid: 0x04E8, hasTethering: false),
+            (vid: 0x18D1, hasTethering: true),
+        ]
+        #expect(StateMachineRules.selectPreferredCandidateIndex(from: adbThenTethering) == 1)
+
+        let adbOnly: [(vid: UInt16, hasTethering: Bool)] = [
+            (vid: 0x2717, hasTethering: false),
+        ]
+        #expect(StateMachineRules.selectPreferredCandidateIndex(from: adbOnly) == 0)
         #expect(StateMachineRules.selectPreferredCandidateIndex(from: []) == nil)
     }
 
@@ -270,6 +281,17 @@ struct StateStoreTests {
         try store.save(owned)
         #expect(try store.load() == owned)
 
+        let attrs = try FileManager.default.attributesOfItem(atPath: storeURL.path)
+        let perms = (attrs[.posixPermissions] as? NSNumber)?.intValue
+        #expect(perms == 0o600)
+
+        // Legacy FakeSysctlSnapshot JSON without presentMask still decodes cleanly.
+        let legacyJSON = """
+        {"hwcsum":1,"bsdMode":0,"nxattach":1,"tsoSupport":1,"fcs":0,"trailerLength":0}
+        """
+        let decodedLegacy = try JSONDecoder().decode(FakeSysctlSnapshot.self, from: Data(legacyJSON.utf8))
+        #expect(decodedLegacy.presentMask == 0x3F)
+
         let borrowed = HelperPersistedState(
             registeredSetID: "SET-1111",
             serviceOwnership: .borrowedNativeService(
@@ -293,14 +315,16 @@ struct StateStoreTests {
 
 @Suite("ConnectivityProbe Classifier Tests")
 struct ConnectivityProbeTests {
-    @Test("Diagnostic hint classification covers stale proxy, FlClash DNS, and healthy paths")
+    @Test("Diagnostic hint classification covers stale proxy, generic TUN DNS, and healthy paths")
     func hintClassification() {
+        let sampleTUN = [TUNInterfaceInfo(interfaceName: "utun4", ownerName: "Surge", ipv4Address: "198.18.0.1")]
+
         #expect(
             ConnectivityProbe.classifyProbeOutcome(
                 directReachable: true,
                 stackReachable: true,
-                en0Active: true,
-                flClashTUNActive: true,
+                hasOtherActiveInterface: true,
+                activeTUNInterfaces: sampleTUN,
                 isFirstAttempt: true
             ) == nil
         )
@@ -308,39 +332,43 @@ struct ConnectivityProbeTests {
         let stale = ConnectivityProbe.classifyProbeOutcome(
             directReachable: true,
             stackReachable: false,
-            en0Active: true,
-            flClashTUNActive: true,
+            hasOtherActiveInterface: true,
+            activeTUNInterfaces: sampleTUN,
             isFirstAttempt: true
         )
         #expect(stale?.kind == .staleProxyConnections)
+        #expect(stale?.suggestion?.contains("Surge (utun4)") == true)
+        #expect(stale?.suggestion?.contains("FlClash") == false)
 
-        let persistentFlClash = ConnectivityProbe.classifyProbeOutcome(
+        let persistentTUN = ConnectivityProbe.classifyProbeOutcome(
             directReachable: true,
             stackReachable: false,
-            en0Active: true,
-            flClashTUNActive: true,
+            hasOtherActiveInterface: true,
+            activeTUNInterfaces: sampleTUN,
             isFirstAttempt: false
         )
-        #expect(persistentFlClash?.kind == .probeIssue)
-        #expect(persistentFlClash?.suggestion?.contains("FlClash") == true)
+        #expect(persistentTUN?.kind == .probeIssue)
+        #expect(persistentTUN?.suggestion?.contains("VPN / 代理") == true)
+        #expect(persistentTUN?.suggestion?.contains("FlClash") == false)
 
         let bothDown = ConnectivityProbe.classifyProbeOutcome(
             directReachable: false,
             stackReachable: false,
-            en0Active: false,
-            flClashTUNActive: false,
+            hasOtherActiveInterface: false,
+            activeTUNInterfaces: [],
             isFirstAttempt: false
         )
         #expect(bothDown?.kind == .probeIssue)
     }
 
-    @Test("Public split route detection matches FlClash TUN routes and ignores private/default")
-    func splitRouteDetection() {
-        #expect(ConnectivityProbe.isPublicSplitRoute(destination: 0x0000_0000, netmask: 0x8000_0000)) // 0.0.0.0/1
-        #expect(ConnectivityProbe.isPublicSplitRoute(destination: 0x8000_0000, netmask: 0x8000_0000)) // 128.0.0.0/1
-        #expect(ConnectivityProbe.isPublicSplitRoute(destination: 0x0100_0000, netmask: 0xFF00_0000)) // 1.0.0.0/8
-        #expect(!ConnectivityProbe.isPublicSplitRoute(destination: 0xC0A8_0000, netmask: 0xFFFF_0000)) // 192.168.0.0/16
-        #expect(!ConnectivityProbe.isPublicSplitRoute(destination: 0x0A00_0000, netmask: 0xFF00_0000)) // 10.0.0.0/8
+    @Test("Tunnel traffic route detection matches 0.0.0.0/0 default route and public split routes while ignoring private subnets")
+    func tunnelTrafficRouteDetection() {
+        #expect(ConnectivityProbe.isTunnelTrafficRoute(destination: 0x0000_0000, netmask: 0x0000_0000)) // 0.0.0.0/0
+        #expect(ConnectivityProbe.isTunnelTrafficRoute(destination: 0x0000_0000, netmask: 0x8000_0000)) // 0.0.0.0/1
+        #expect(ConnectivityProbe.isTunnelTrafficRoute(destination: 0x8000_0000, netmask: 0x8000_0000)) // 128.0.0.0/1
+        #expect(ConnectivityProbe.isTunnelTrafficRoute(destination: 0x0100_0000, netmask: 0xFF00_0000)) // 1.0.0.0/8
+        #expect(!ConnectivityProbe.isTunnelTrafficRoute(destination: 0xC0A8_0000, netmask: 0xFFFF_0000)) // 192.168.0.0/16
+        #expect(!ConnectivityProbe.isTunnelTrafficRoute(destination: 0x0A00_0000, netmask: 0xFF00_0000)) // 10.0.0.0/8
     }
 
     @Test("Compressed XNU RTA_NETMASK sockaddrs decode accurately")
@@ -354,7 +382,61 @@ struct ConnectivityProbeTests {
         #expect(maskSlash7 == 0xFE00_0000)
         #expect(maskSlash16 == 0xFFFF_0000)
         #expect(maskZero == 0)
-        #expect(ConnectivityProbe.isPublicSplitRoute(destination: 0x0100_0000, netmask: maskSlash8))
-        #expect(ConnectivityProbe.isPublicSplitRoute(destination: 0x0200_0000, netmask: maskSlash7))
+        #expect(ConnectivityProbe.isTunnelTrafficRoute(destination: 0x0100_0000, netmask: maskSlash8))
+        #expect(ConnectivityProbe.isTunnelTrafficRoute(destination: 0x0200_0000, netmask: maskSlash7))
+        #expect(ConnectivityProbe.isTunnelTrafficRoute(destination: 0x0000_0000, netmask: maskZero))
+    }
+
+    @Test("Owner display name extraction resolves .app bundles and CLI daemons generically")
+    func ownerDisplayNameExtraction() {
+        #expect(
+            ConnectivityProbe.extractOwnerDisplayName(
+                execPath: "/Applications/Clash Verge.app/Contents/MacOS/verge-mihomo",
+                procName: "verge-mihomo"
+            ) == "Clash Verge"
+        )
+        #expect(
+            ConnectivityProbe.extractOwnerDisplayName(
+                execPath: "/usr/local/bin/sing-box",
+                procName: "sing-box"
+            ) == "sing-box"
+        )
+        #expect(
+            ConnectivityProbe.extractOwnerDisplayName(
+                execPath: "/opt/bin/tailscaled",
+                procName: ""
+            ) == "tailscaled"
+        )
+        #expect(
+            ConnectivityProbe.extractOwnerDisplayName(execPath: nil, procName: nil) == nil
+        )
+    }
+
+    @Test("Other active physical interface detection handles non-en0 layouts and ignores virtual interfaces")
+    func otherPhysicalInterfaceDetection() throws {
+        let feth10 = IPv4InterfaceInfo(
+            name: "feth10",
+            address: try #require(IPv4InterfaceInfo.parseIPv4("192.168.42.10")),
+            netmask: try #require(IPv4InterfaceInfo.parseIPv4("255.255.255.0"))
+        )
+        let utun4 = IPv4InterfaceInfo(
+            name: "utun4",
+            address: try #require(IPv4InterfaceInfo.parseIPv4("198.18.0.1")),
+            netmask: try #require(IPv4InterfaceInfo.parseIPv4("255.255.0.0"))
+        )
+        let awdl0 = IPv4InterfaceInfo(
+            name: "awdl0",
+            address: try #require(IPv4InterfaceInfo.parseIPv4("169.254.1.2")),
+            netmask: try #require(IPv4InterfaceInfo.parseIPv4("255.255.0.0"))
+        )
+        let en1 = IPv4InterfaceInfo(
+            name: "en1",
+            address: try #require(IPv4InterfaceInfo.parseIPv4("192.168.1.50")),
+            netmask: try #require(IPv4InterfaceInfo.parseIPv4("255.255.255.0"))
+        )
+
+        #expect(!ConnectivityProbe.hasOtherActivePhysicalInterface(excluding: "feth10", in: [feth10, utun4, awdl0]))
+        #expect(ConnectivityProbe.hasOtherActivePhysicalInterface(excluding: "feth10", in: [feth10, utun4, en1]))
+        #expect(!ConnectivityProbe.hasOtherActivePhysicalInterface(excluding: "en1", in: [en1, utun4]))
     }
 }

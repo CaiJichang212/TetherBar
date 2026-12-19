@@ -74,7 +74,7 @@ struct CRNDISBridgeTests {
 
     @Test("rndis_validate_host_mac checks unicast and non-zero")
     func validateHostMac() {
-        let valid: [UInt8] = [0xE6, 0x80, 0x3F, 0xD7, 0x0B, 0xEF]
+        let valid: [UInt8] = [0x02, 0x11, 0x22, 0x33, 0x44, 0x55]
         let validLocal: [UInt8] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x01]
         let zero: [UInt8] = [0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
         let multicast: [UInt8] = [0x01, 0x00, 0x5E, 0x00, 0x00, 0x01]
@@ -318,5 +318,40 @@ struct CRNDISBridgeTests {
         }
         #expect(count == 2)
         #expect(collector.frames == [f1, f2])
+    }
+
+    @Test("USB CDC-NCM/ECM dock exclusion skips Apple and wired NICs unless Android companion is present")
+    func usbDockExclusion() {
+        // Excluded dock / wired Ethernet / Apple VIDs without Android companion
+        #expect(rndis_usb_should_exclude_ncm_ecm(0x05AC, 0) == 1) // Apple
+        #expect(rndis_usb_should_exclude_ncm_ecm(0x0BDA, 0) == 1) // Realtek
+        #expect(rndis_usb_should_exclude_ncm_ecm(0x0B95, 0) == 1) // ASIX
+        #expect(rndis_usb_should_exclude_ncm_ecm(0x2188, 0) == 1) // CalDigit
+        #expect(rndis_usb_should_exclude_ncm_ecm(0x8086, 0) == 1) // Intel
+
+        // Allowed if Android companion interface (ADB or MTP) is co-present, except Apple (0x05AC) which is always excluded
+        #expect(rndis_usb_should_exclude_ncm_ecm(0x0BDA, 1) == 0)
+        #expect(rndis_usb_should_exclude_ncm_ecm(0x05AC, 1) == 1)
+
+        // General Android OEM VIDs are never excluded
+        #expect(rndis_usb_should_exclude_ncm_ecm(0x18D1, 0) == 0) // Google
+        #expect(rndis_usb_should_exclude_ncm_ecm(0x04E8, 0) == 0) // Samsung
+        #expect(rndis_usb_should_exclude_ncm_ecm(0x2717, 0) == 0) // Xiaomi
+        #expect(rndis_usb_should_exclude_ncm_ecm(0x22D9, 0) == 0) // OPPO/OnePlus
+    }
+
+    @Test("rndis_lookup_utun_owner rejects non-utun and malformed interface names")
+    func lookupUtunOwnerValidation() {
+        var pid: Int32 = -1
+        var procBuf = [CChar](repeating: 0, count: 64)
+        var pathBuf = [CChar](repeating: 0, count: 256)
+
+        for invalid in ["en0", "utun", "utunabc", "utun-1", ""] {
+            let rc = invalid.withCString { ifPtr in
+                rndis_lookup_utun_owner(ifPtr, &pid, &procBuf, procBuf.count, &pathBuf, pathBuf.count)
+            }
+            #expect(rc == RNDIS_ERR_INVALID_ARG.rawValue)
+            #expect(pid == 0)
+        }
     }
 }

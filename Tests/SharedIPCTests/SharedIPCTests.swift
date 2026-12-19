@@ -6,17 +6,35 @@ import Testing
 struct SharedIPCTests {
     private let fixedDate = Date(timeIntervalSince1970: 1_734_567_890)
 
-    @Test("AppConfig and DNSPolicy roundtrip")
+    @Test("AppConfig, DNSPolicy presets, locale default, and legacy decoding")
     func appConfigRoundtrip() throws {
         let configs: [AppConfig] = [
             .default,
+            AppConfig(
+                enabled: true,
+                keepHighestPriority: true,
+                dnsPolicy: .publicGlobal,
+                enablePFIPv6Protection: true,
+                enableADBAutoTrigger: false,
+                customADBPath: nil,
+                showSpeedInMenuBar: false
+            ),
+            AppConfig(
+                enabled: true,
+                keepHighestPriority: true,
+                dnsPolicy: .publicChina,
+                enablePFIPv6Protection: true,
+                enableADBAutoTrigger: false,
+                customADBPath: nil,
+                showSpeedInMenuBar: false
+            ),
             AppConfig(
                 enabled: false,
                 keepHighestPriority: false,
                 dnsPolicy: .custom(["1.1.1.1", "8.8.8.8"]),
                 enablePFIPv6Protection: false,
                 enableADBAutoTrigger: true,
-                customADBPath: "/opt/homebrew/bin/adb",
+                customADBPath: "/usr/local/bin/adb",
                 showSpeedInMenuBar: false
             ),
             AppConfig(
@@ -31,9 +49,15 @@ struct SharedIPCTests {
         ]
 
         #expect(AppConfig.default.showSpeedInMenuBar == false)
-        #expect(DNSPolicy.publicDefault.resolvedAddresses == ["223.5.5.5", "119.29.29.29"])
+        #expect(IPCConstants.socketPath == "/var/run/android-usb-mac.sock")
+        #expect(IPCConstants.pfAnchorName == "com.apple/com.androidusbmac")
+        #expect(DNSPolicy.publicGlobal.resolvedAddresses == ["1.1.1.1", "8.8.8.8"])
+        #expect(DNSPolicy.publicChina.resolvedAddresses == ["223.5.5.5", "119.29.29.29"])
         #expect(DNSPolicy.custom(["9.9.9.9"]).resolvedAddresses == ["9.9.9.9"])
         #expect(DNSPolicy.dhcp.resolvedAddresses.isEmpty)
+        #expect(DNSPolicy.localeDefault(locale: Locale(identifier: "zh_CN")) == .publicChina)
+        #expect(DNSPolicy.localeDefault(locale: Locale(identifier: "en_US")) == .publicGlobal)
+        #expect(DNSPolicy.localeDefault(locale: Locale(identifier: "ja_JP")) == .publicGlobal)
 
         for config in configs {
             let frame = try IPCFraming.encodeFrame(config)
@@ -43,26 +67,46 @@ struct SharedIPCTests {
             let decoded = try IPCFraming.decodePayload(AppConfig.self, from: payload)
             #expect(decoded == config)
         }
+
+        // Legacy "publicDefault" payloads decode cleanly to .publicChina
+        let legacyKeyedJSON = Data(#"{"publicDefault":{}}"#.utf8)
+        #expect(try IPCFraming.decodePayload(DNSPolicy.self, from: legacyKeyedJSON) == .publicChina)
+
+        let legacyStringJSON = Data(#""publicDefault""#.utf8)
+        #expect(try IPCFraming.decodePayload(DNSPolicy.self, from: legacyStringJSON) == .publicChina)
     }
 
-    @Test("ConnectionSnapshot roundtrip across phases")
+    @Test("TUNInterfaceInfo displayLabel and ConnectionSnapshot roundtrip")
     func connectionSnapshotRoundtrip() throws {
+        let namedTUN = TUNInterfaceInfo(interfaceName: "utun4", ownerName: "Clash Verge", ipv4Address: "198.18.0.1")
+        let unnamedTUN = TUNInterfaceInfo(interfaceName: "utun5", ownerName: nil, ipv4Address: "100.64.0.1")
+        let blankOwnerTUN = TUNInterfaceInfo(interfaceName: "utun6", ownerName: "   ")
+
+        #expect(namedTUN.displayLabel == "Clash Verge (utun4)")
+        #expect(unnamedTUN.displayLabel == "utun5")
+        #expect(blankOwnerTUN.displayLabel == "utun6")
+
         let snapshot = ConnectionSnapshot(
             phase: .connected,
-            deviceName: "OPPO Find X9 Pro",
+            deviceName: "Android Phone",
             usbSerial: "ABCD1234",
             locationID: 0x0012_3400,
             protocolMode: .rndis,
             interfaceName: "feth10",
             ipv4Address: "192.168.188.42",
             gatewayAddress: "192.168.188.1",
-            dnsServers: ["223.5.5.5", "119.29.29.29"],
+            dnsServers: DNSPolicy.globalPublicServers,
             primaryInterface: "feth10",
             pfAnchorStatus: .active,
-            flClashTUNActive: true,
+            activeTUNInterfaces: [namedTUN, unnamedTUN],
             lastErrorMessage: nil,
             updatedAt: fixedDate
         )
+
+        #expect(snapshot.hasActiveTUN == true)
+        #expect(snapshot.primaryTUNInterface == namedTUN)
+        #expect(ConnectionSnapshot.idle.hasActiveTUN == false)
+        #expect(ConnectionSnapshot.idle.primaryTUNInterface == nil)
 
         let frame = try IPCFraming.encodeFrame(snapshot)
         var buffer = IPCFrameBuffer()
@@ -115,14 +159,22 @@ struct SharedIPCTests {
             timestamp: fixedDate
         )
         let report = DiagnosticsReport(
-            directProbe: ProbeResult(name: "USB Direct", reachable: true, latencyMs: 18.5, detail: "223.5.5.5:443"),
+            directProbe: ProbeResult(name: "USB Direct", reachable: true, latencyMs: 18.5, detail: "1.1.1.1:443"),
             stackProbe: ProbeResult(name: "System Stack", reachable: true, latencyMs: 42.0, detail: "HTTP 204"),
-            flClashTUNActive: true,
+            activeTUNInterfaces: [
+                TUNInterfaceInfo(interfaceName: "utun4", ownerName: "WireGuard", ipv4Address: "10.0.0.2"),
+            ],
             primaryInterface: "feth10",
             pfAnchorStatus: .active,
             warnings: [warning],
             generatedAt: fixedDate
         )
+        #expect(report.hasActiveTUN == true)
+        let emptyReport = DiagnosticsReport(
+            directProbe: report.directProbe,
+            stackProbe: report.stackProbe
+        )
+        #expect(emptyReport.hasActiveTUN == false)
         let metrics = TrafficMetrics(
             rxBytesPerSecond: 12_345_678,
             txBytesPerSecond: 2_345_678,
@@ -136,7 +188,7 @@ struct SharedIPCTests {
 
         let events: [IPCEvent] = [
             .stateChanged(.idle),
-            .adbTriggerRequested(usbSerial: "OPPO123", locationID: 0x0102_0304),
+            .adbTriggerRequested(usbSerial: "ANDROID123", locationID: 0x0102_0304),
             .metricsUpdated(metrics),
             .warningRaised(warning),
             .diagnosticsCompleted(report),
