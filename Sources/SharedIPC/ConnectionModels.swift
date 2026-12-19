@@ -24,6 +24,25 @@ public enum PFAnchorStatus: String, Codable, Sendable, Equatable {
     case error
 }
 
+public struct TUNInterfaceInfo: Codable, Sendable, Equatable, Hashable {
+    public var interfaceName: String
+    public var ownerName: String?
+    public var ipv4Address: String?
+
+    public init(interfaceName: String, ownerName: String? = nil, ipv4Address: String? = nil) {
+        self.interfaceName = interfaceName
+        self.ownerName = ownerName
+        self.ipv4Address = ipv4Address
+    }
+
+    public var displayLabel: String {
+        if let owner = ownerName?.trimmingCharacters(in: .whitespacesAndNewlines), !owner.isEmpty {
+            return "\(owner) (\(interfaceName))"
+        }
+        return interfaceName
+    }
+}
+
 public struct ConnectionSnapshot: Codable, Sendable, Equatable {
     public var phase: ConnectionPhase
     public var deviceName: String?
@@ -36,9 +55,12 @@ public struct ConnectionSnapshot: Codable, Sendable, Equatable {
     public var dnsServers: [String]
     public var primaryInterface: String?
     public var pfAnchorStatus: PFAnchorStatus
-    public var flClashTUNActive: Bool
+    public var activeTUNInterfaces: [TUNInterfaceInfo]
     public var lastErrorMessage: String?
     public var updatedAt: Date
+
+    public var hasActiveTUN: Bool { !activeTUNInterfaces.isEmpty }
+    public var primaryTUNInterface: TUNInterfaceInfo? { activeTUNInterfaces.first }
 
     public init(
         phase: ConnectionPhase = .idle,
@@ -52,7 +74,7 @@ public struct ConnectionSnapshot: Codable, Sendable, Equatable {
         dnsServers: [String] = [],
         primaryInterface: String? = nil,
         pfAnchorStatus: PFAnchorStatus = .inactive,
-        flClashTUNActive: Bool = false,
+        activeTUNInterfaces: [TUNInterfaceInfo] = [],
         lastErrorMessage: String? = nil,
         updatedAt: Date = Date()
     ) {
@@ -67,7 +89,7 @@ public struct ConnectionSnapshot: Codable, Sendable, Equatable {
         self.dnsServers = dnsServers
         self.primaryInterface = primaryInterface
         self.pfAnchorStatus = pfAnchorStatus
-        self.flClashTUNActive = flClashTUNActive
+        self.activeTUNInterfaces = activeTUNInterfaces
         self.lastErrorMessage = lastErrorMessage
         self.updatedAt = updatedAt
     }
@@ -159,16 +181,18 @@ public struct ProbeResult: Codable, Sendable, Equatable {
 public struct DiagnosticsReport: Codable, Sendable, Equatable {
     public var directProbe: ProbeResult
     public var stackProbe: ProbeResult
-    public var flClashTUNActive: Bool
+    public var activeTUNInterfaces: [TUNInterfaceInfo]
     public var primaryInterface: String?
     public var pfAnchorStatus: PFAnchorStatus
     public var warnings: [DiagnosticWarning]
     public var generatedAt: Date
 
+    public var hasActiveTUN: Bool { !activeTUNInterfaces.isEmpty }
+
     public init(
         directProbe: ProbeResult,
         stackProbe: ProbeResult,
-        flClashTUNActive: Bool,
+        activeTUNInterfaces: [TUNInterfaceInfo] = [],
         primaryInterface: String? = nil,
         pfAnchorStatus: PFAnchorStatus = .inactive,
         warnings: [DiagnosticWarning] = [],
@@ -176,7 +200,7 @@ public struct DiagnosticsReport: Codable, Sendable, Equatable {
     ) {
         self.directProbe = directProbe
         self.stackProbe = stackProbe
-        self.flClashTUNActive = flClashTUNActive
+        self.activeTUNInterfaces = activeTUNInterfaces
         self.primaryInterface = primaryInterface
         self.pfAnchorStatus = pfAnchorStatus
         self.warnings = warnings
