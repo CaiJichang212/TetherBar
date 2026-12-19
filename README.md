@@ -16,6 +16,7 @@
 - [docs/requirements.md](docs/requirements.md) — 需求文档（v1.0）
 - [docs/architecture.md](docs/architecture.md) — 技术架构设计（v3.0）
 - [docs/runbooks/phase0-verification.md](docs/runbooks/phase0-verification.md) — Phase 0 编码前最小验证手册
+- [docs/retrospective.md](docs/retrospective.md) — 实施进度、排障记录与复盘沉淀
 - [AGENTS.md](AGENTS.md) — 面向大模型与协作者的快速入口与红线约束
 
 ## 环境前置依赖
@@ -31,7 +32,7 @@
 Android-USB-Mac/
 ├── AGENTS.md
 ├── README.md
-├── Package.swift               # 待 Phase 1 初始化
+├── Package.swift               # SwiftPM 工程定义 (Swift 6.1, macOS 15+, C17)
 ├── docs/
 │   ├── README.md
 │   ├── requirements.md
@@ -55,5 +56,5 @@ Android-USB-Mac/
 
 ## 当前状态
 
-- 已完成：需求确认（v1.0）、技术架构设计与两轮核验（v3.0）、项目目录骨架整理。
-- 进行中：Phase 0 编码前最小可行性验证（见 `experiments/phase0/` 与 [docs/runbooks/phase0-verification.md](docs/runbooks/phase0-verification.md)）。
+- 已完成：需求确认（v1.0）、技术架构（v3.0）、Phase 0 全部实机验证（含关 `en0` + FlClash `utun4` 闭环）、Waves 1–3 并发开发与静态验收（26/26 单测通过、零动态 `libusb*.dylib`）、Step 4.1–4.2 数据面与关 Wi-Fi 联调、`/Applications/AndroidUSBMac.app` 与 `HelperDaemon` 正式安装及真机连接跑通。
+- 待收尾：重装最新构建确认 `FlClash TUN` 实时状态与默认不显速率、补测 Step 4.3 开关/拔插/休眠唤醒与 Step 4.4 ADB 触发/卸载回滚、清理并整理提交。详见 [docs/retrospective.md](docs/retrospective.md)。

@@ -9,7 +9,7 @@
 | **宿主机基线 & FlClash 环境** | ✅ 已完成 | macOS 15.3 (`xnu-11215.81.4~4`)，`net.link.fake` 关键开关就绪，`utun4` Fake-IP 基线正常 |
 | **实验 1：`feth` 160B `SIOCSDRVSPEC` 绑定与销毁** | ✅ 通过 | 创建、`0xa0` 绑定、`IFM_ACTIVE=1`、`status: active`、销毁归零全部通过 |
 | **实验 2：OPPO 真机 USB 描述符 + RNDIS 握手 + ADB 切换** | ✅ 通过 | 纯 RNDIS 与 `rndis,adb` 复合模式均握手成功；**ColorOS 15 允许 `adb shell svc usb setFunctions rndis,adb`** |
-| **实验 3：`SCPreferences` + 关 `en0` + FlClash `utun4` 联调** | ⏳ 待 Phase 1 联通后执行 | 测试工具已编译就绪；需等 `feth10` 有真实 RNDIS↔BPF 转发后再测（避免手动关 `en0` 直接断网） |
+| **实验 3：`SCPreferences` + 关 `en0` + FlClash `utun4` 联调** | ✅ 通过 | 已在 Step 4.2 闭环验证：`feth10` 原生拿到 `10.57.62.189`、`PrimaryInterface=feth10`、DNS `223.5.5.5 / 119.29.29.29`、`dig @223.5.5.5 google.com +short` → `198.18.0.243`；**关闭 Wi-Fi 后** `curl https://www.google.com` 返回 `HTTP/2 200`，东京 FlClash 出口正常 |
 
 ---
 
@@ -62,5 +62,5 @@
 
 ---
 
-### 四、下一步建议
-Phase 0 所有编码前阻断性风险已全部清零，**可以直接进入 Phase 1**（搭建 SwiftPM 工程 + `CRNDISBridge` 数据面静态库 + 最小 CLI PoC），跑通真实 RNDIS↔BPF 帧转发后，再顺势用 [exp3_scprefs_test](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/experiments/phase0/exp3_scprefs_test) 完成实验 3 的 DHCP / `PrimaryInterface` / FlClash `utun4` 闭环验证。
+### 四、下一步与复盘参考
+Phase 0 全部三项验证均已实机通过，且 Phase 1–3 核心开发与端到端联调已跑通；完整执行进度、排障细节（BPF `kqueue`、`bh_hdrlen=18`、ARC 提前释放、`NET_RT_DUMP2` 压缩掩码等）与复盘沉淀见 [../retrospective.md](../retrospective.md)。

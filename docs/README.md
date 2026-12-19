@@ -14,6 +14,7 @@
 | 文档 | 用途 |
 | :--- | :--- |
 | [runbooks/phase0-verification.md](runbooks/phase0-verification.md) | 编码前最小可行性验证步骤（`feth` 160B `ioctl`、OPPO 真机描述符、`SCPreferences` 原生 DHCP 与 FlClash 联调） |
+| [retrospective.md](retrospective.md) | **实施进度、真机排障与复盘沉淀**（Waves 1–4 进展、6 大真实故障与 XNU 坑位、可复用经验清单） |
 
 ## 3. 历史归档 (`archive/` — 只读溯源)
 
@@ -29,13 +30,13 @@
 
 | 架构章节 | 对应源码目录 / 文件 |
 | :--- | :--- |
-| `§2` Swift 6.1 并发与静态链接 | `Package.swift`, `Sources/HelperDaemon/HelperCoordinator.swift`, `HelperDaemonMain.swift` |
-| `§4.1` USB 发现与双协议路由 | `Sources/HelperDaemon/USBDeviceMonitor.swift`, `Sources/CRNDISBridge/usb_async.c` |
+| `§2` Swift 6.1 并发与静态链接 | `Package.swift`, `Sources/HelperDaemonCore/HelperCoordinator.swift`, `Sources/HelperDaemonCore/DispatchQueueExecutor.swift`, `Sources/HelperDaemon/HelperDaemonMain.swift` |
+| `§4.1` USB 发现与双协议路由 | `Sources/HelperDaemonCore/USBDeviceMonitor.swift`, `Sources/CRNDISBridge/usb_async.c` |
 | `§4.2` RNDIS ↔ `feth`/`BPF` 数据面 | `Sources/CRNDISBridge/`（`rndis_protocol.c`, `feth_bpf.c`, `bridge_engine.c`, `include/rndis_bridge.h`） |
-| `§4.3` 网络注册、公网 DNS 与 `pf` 锚点 | `Sources/HelperDaemon/NetworkConfigManager.swift` |
-| `§4.4` FlClash 共存与双探针诊断 | `Sources/HelperDaemon/ConnectivityProbe.swift` |
+| `§4.3` 网络注册、公网 DNS 与 `pf` 锚点 | `Sources/HelperDaemonCore/NetworkConfigManager.swift` |
+| `§4.4` FlClash 共存与双探针诊断 | `Sources/HelperDaemonCore/ConnectivityProbe.swift` |
 | `§4.5` 可选 ADB 自动触发增强 | `Sources/AndroidUSBMacApp/ADBTriggerController.swift` |
-| `§5` 特权守护进程与安全 IPC | `Sources/SharedIPC/`, `Sources/CRNDISBridge/peer_auth.c`, `Sources/HelperDaemon/HelperIPCServer.swift`, `Packaging/com.androidusbmac.helper.plist` |
-| `§6` 状态机、崩溃与休眠自愈 | `Sources/HelperDaemon/HelperCoordinator.swift`, `Sources/HelperDaemon/StateStore.swift` |
+| `§5` 特权守护进程与安全 IPC | `Sources/SharedIPC/`, `Sources/CRNDISBridge/peer_auth.c`, `Sources/HelperDaemonCore/HelperIPCServer.swift`, `Packaging/com.androidusbmac.helper.plist` |
+| `§6` 状态机、崩溃与休眠自愈 | `Sources/HelperDaemonCore/HelperCoordinator.swift`, `Sources/HelperDaemonCore/StateStore.swift` |
 | `§7` SwiftUI 菜单栏应用交互 | `Sources/AndroidUSBMacApp/`（`AndroidUSBMacApp.swift`, `AppViewModel.swift`, `MenuBarView.swift`, `SettingsView.swift`） |
 | `§10` Phase 1 数据面 PoC CLI | `Sources/RNDISBridgeCLI/` |
