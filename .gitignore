@@ -62,3 +62,13 @@ experiments/phase0/exp3_scprefs_test
 *.log
 .env
 .env.local
+
+# Packaging, signing & local runtime artifacts
+*.app/
+*.pkg
+*.dmg
+*.p12
+*.cer
+*.mobileprovision
+*.sock
+state.json
