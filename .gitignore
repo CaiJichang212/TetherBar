@@ -30,6 +30,8 @@ DerivedData/
 *.dSYM
 *.xccheckout
 *.xcscmblueprint
+*.xcuserstate
+*.xcresult
 
 # C / C++ / CMake build artifacts
 build/
@@ -71,4 +73,7 @@ experiments/phase0/exp3_scprefs_test
 *.cer
 *.mobileprovision
 *.sock
+*.pid
+*.tmp
+*.bak
 state.json
