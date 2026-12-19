@@ -8,15 +8,22 @@ actor ADBTriggerController {
     func detectADB(customPath: String?) -> ADBStatus {
         let fm = FileManager.default
 
-        if let customPath = customPath?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !customPath.isEmpty,
-           fm.isExecutableFile(atPath: customPath) {
-            return ADBStatus(isAvailable: true, resolvedPath: customPath)
+        if let rawCustomPath = customPath?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !rawCustomPath.isEmpty {
+            let expandedCustomPath = (rawCustomPath as NSString).expandingTildeInPath
+            if fm.isExecutableFile(atPath: expandedCustomPath) {
+                return ADBStatus(isAvailable: true, resolvedPath: expandedCustomPath)
+            }
         }
 
+        let androidSDKADB = fm.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Android/sdk/platform-tools/adb")
+            .path
         let candidates = [
             "/opt/homebrew/bin/adb",
             "/usr/local/bin/adb",
+            "/opt/local/bin/adb",
+            androidSDKADB,
         ]
         for candidate in candidates where fm.isExecutableFile(atPath: candidate) {
             return ADBStatus(isAvailable: true, resolvedPath: candidate)
@@ -125,10 +132,11 @@ actor ADBTriggerController {
                         return .unauthorized
                     }
                 }
-                if let match = parsed.first(where: { $0.value == "device" }) {
+                let physicalDevices = parsed.filter { !$0.key.hasPrefix("emulator-") }
+                if let match = physicalDevices.first(where: { $0.value == "device" }) {
                     return .authorized(match.key)
                 }
-                if parsed.values.contains("unauthorized") {
+                if physicalDevices.values.contains("unauthorized") {
                     return .unauthorized
                 }
             }
@@ -234,11 +242,12 @@ actor ADBTriggerController {
 
         let content = UNMutableNotificationContent()
         content.title = "Android-USB-Mac"
-        content.body = "请在 OPPO 手机通知栏手动开启「USB 网络共享」"
+        content.body = "请在 Android 手机通知栏手动开启「USB 网络共享」"
         content.sound = .default
 
+        let bundlePrefix = Bundle.main.bundleIdentifier ?? "com.androidusbmac"
         let request = UNNotificationRequest(
-            identifier: "com.androidusbmac.manual-toggle",
+            identifier: "\(bundlePrefix).manual-toggle",
             content: content,
             trigger: nil
         )

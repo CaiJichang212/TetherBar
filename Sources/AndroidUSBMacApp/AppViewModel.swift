@@ -18,7 +18,7 @@ final class AppViewModel {
     var launchAtLogin: Bool = false
     var statusMessage: String?
     var adbStatus: ADBStatus = .unavailable
-    var dnsChoice: DNSPolicyChoice = .publicDefault
+    var dnsChoice: DNSPolicyChoice = DNSPolicyChoice(policy: AppConfig.default.dnsPolicy)
     var customDNSInput: String = ""
     var customADBPathInput: String = ""
 
@@ -76,7 +76,7 @@ final class AppViewModel {
         case .configuringNetwork:
             return "正在配置网络与 DNS"
         case .connected:
-            return "已通过 USB 连接 5G"
+            return "已通过 USB 连接网络"
         case .disconnecting:
             return "正在安全断开"
         case .error:
@@ -97,7 +97,7 @@ final class AppViewModel {
         if let deviceName = snapshot.deviceName, !deviceName.isEmpty {
             return deviceName
         }
-        return "插入 OPPO 手机并开启 USB 网络共享"
+        return "插入 Android 手机并开启 USB 网络共享"
     }
 
     var protocolBadgeText: String? {
@@ -202,7 +202,7 @@ final class AppViewModel {
         }
         guard Bundle.main.bundleURL.pathExtension == "app" else {
             launchAtLogin = false
-            statusMessage = "请先通过 bundle-app.sh 安装至 /Applications/AndroidUSBMac.app。"
+            statusMessage = "请将应用安装至「应用程序」目录后再启用开机启动。"
             return
         }
         do {
@@ -227,9 +227,9 @@ final class AppViewModel {
             Task {
                 try? await Task.sleep(for: .milliseconds(350))
                 self.diagnosticsReport = DiagnosticsReport(
-                    directProbe: ProbeResult(name: "USB 5G 直连探针", reachable: true, latencyMs: 28.4, detail: "223.5.5.5:443"),
-                    stackProbe: ProbeResult(name: "系统默认栈探针", reachable: true, latencyMs: 41.2, detail: "generate_204"),
-                    flClashTUNActive: self.snapshot.flClashTUNActive,
+                    directProbe: ProbeResult(name: "USB 直连探针", reachable: true, latencyMs: 28.4, detail: "1.1.1.1:443"),
+                    stackProbe: ProbeResult(name: "系统默认栈探针", reachable: true, latencyMs: 41.2, detail: "captive.apple.com"),
+                    activeTUNInterfaces: self.snapshot.activeTUNInterfaces,
                     primaryInterface: self.snapshot.primaryInterface,
                     pfAnchorStatus: self.snapshot.pfAnchorStatus,
                     warnings: self.warnings
@@ -371,14 +371,14 @@ final class AppViewModel {
             "Helper Connected: \(isHelperConnected)",
             "Phase: \(snapshot.phase.rawValue)",
             "Device: \(snapshot.deviceName ?? "N/A")",
-            "Serial: \(snapshot.usbSerial ?? "N/A")",
+            "Serial: \(Self.redactedSerial(snapshot.usbSerial))",
             "Protocol: \(snapshot.protocolMode?.rawValue ?? "N/A")",
             "Interface: \(snapshot.interfaceName ?? "N/A")",
             "IPv4: \(snapshot.ipv4Address ?? "N/A")",
             "Gateway: \(snapshot.gatewayAddress ?? "N/A")",
             "DNS: \(snapshot.dnsServers.joined(separator: ", "))",
             "PrimaryInterface: \(snapshot.primaryInterface ?? "N/A")",
-            "FlClash TUN Active: \(snapshot.flClashTUNActive)",
+            "Active TUN: \(Self.formatTUNInterfacesForLog(snapshot.activeTUNInterfaces))",
             "pf Anchor Status: \(snapshot.pfAnchorStatus.rawValue)",
             "Throughput: down=\(SpeedFormatter.formatBytesPerSecond(metrics.rxBytesPerSecond)), up=\(SpeedFormatter.formatBytesPerSecond(metrics.txBytesPerSecond))",
             "Totals: rx=\(metrics.totalRxBytes), tx=\(metrics.totalTxBytes), drops=\(metrics.drops)",
@@ -400,6 +400,27 @@ final class AppViewModel {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    private static func redactedSerial(_ serial: String?) -> String {
+        guard let serial = serial?.trimmingCharacters(in: .whitespacesAndNewlines), !serial.isEmpty else {
+            return "N/A"
+        }
+        guard serial.count > 4 else {
+            return "****"
+        }
+        return "****\(serial.suffix(4))"
+    }
+
+    private static func formatTUNInterfacesForLog(_ interfaces: [TUNInterfaceInfo]) -> String {
+        guard !interfaces.isEmpty else { return "None" }
+        return interfaces.map { info in
+            if let ip = info.ipv4Address?.trimmingCharacters(in: .whitespacesAndNewlines), !ip.isEmpty {
+                return "\(info.displayLabel) [\(ip)]"
+            }
+            return info.displayLabel
+        }
+        .joined(separator: ", ")
+    }
+
     private func applyPreviewState(mode: String) {
         isHelperConnected = true
         launchAtLogin = true
@@ -408,17 +429,19 @@ final class AppViewModel {
         case "warning":
             snapshot = ConnectionSnapshot(
                 phase: .connected,
-                deviceName: "OPPO Find X9 Pro (PLG110)",
-                usbSerial: "PLG110-PREVIEW-01",
+                deviceName: "Android Device (Preview)",
+                usbSerial: "PREVIEW-0001",
                 locationID: 0x0110_0000,
                 protocolMode: .rndis,
                 interfaceName: "feth10",
                 ipv4Address: "192.168.42.128",
                 gatewayAddress: "192.168.42.129",
-                dnsServers: DNSPolicy.defaultPublicServers,
+                dnsServers: DNSPolicy.localeDefault().resolvedAddresses,
                 primaryInterface: "feth10",
                 pfAnchorStatus: .active,
-                flClashTUNActive: true
+                activeTUNInterfaces: [
+                    TUNInterfaceInfo(interfaceName: "utun4", ownerName: "VPN / Proxy", ipv4Address: "198.18.0.1"),
+                ]
             )
             metrics = TrafficMetrics(
                 rxBytesPerSecond: 18_400_000,
@@ -432,13 +455,13 @@ final class AppViewModel {
             warnings = [
                 DiagnosticWarning(
                     kind: .subnetOverlap,
-                    message: "检测到与实验网卡网段重叠（192.168.42.0/24）。",
-                    suggestion: "请在手机端关闭并重新打开一次「USB 网络共享」，ColorOS 将自动重新随机分配新网段。"
+                    message: "检测到与其他网络接口网段重叠（192.168.42.0/24）。",
+                    suggestion: "请尝试在手机端关闭并重新打开一次「USB 网络共享」，或在冲突网络侧调整网段。"
                 ),
                 DiagnosticWarning(
                     kind: .staleProxyConnections,
-                    message: "USB 5G 已就绪，存量代理连接仍在切换。",
-                    suggestion: "可在 FlClash 点击「关闭连接」立即生效或等待自动重连。"
+                    message: "USB 网络已就绪，存量代理连接仍在切换。",
+                    suggestion: "如使用代理或 VPN 客户端，可在客户端中关闭现有连接以立即生效，或等待自动重连。"
                 ),
             ]
 
@@ -450,17 +473,19 @@ final class AppViewModel {
         default: // "connected"
             snapshot = ConnectionSnapshot(
                 phase: .connected,
-                deviceName: "OPPO Find X9 Pro (PLG110)",
-                usbSerial: "PLG110-PREVIEW-01",
+                deviceName: "Android Device (Preview)",
+                usbSerial: "PREVIEW-0001",
                 locationID: 0x0110_0000,
                 protocolMode: .rndis,
                 interfaceName: "feth10",
                 ipv4Address: "192.168.42.128",
                 gatewayAddress: "192.168.42.129",
-                dnsServers: DNSPolicy.defaultPublicServers,
+                dnsServers: DNSPolicy.localeDefault().resolvedAddresses,
                 primaryInterface: "feth10",
                 pfAnchorStatus: .active,
-                flClashTUNActive: true
+                activeTUNInterfaces: [
+                    TUNInterfaceInfo(interfaceName: "utun4", ownerName: "VPN / Proxy", ipv4Address: "198.18.0.1"),
+                ]
             )
             metrics = TrafficMetrics(
                 rxBytesPerSecond: 42_800_000,

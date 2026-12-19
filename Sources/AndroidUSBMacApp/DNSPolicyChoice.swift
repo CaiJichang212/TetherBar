@@ -2,27 +2,32 @@ import Foundation
 import SharedIPC
 
 enum DNSPolicyChoice: String, CaseIterable, Identifiable, Sendable {
-    case publicDefault
-    case custom
+    case publicGlobal
+    case publicChina
     case dhcp
+    case custom
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .publicDefault:
-            return "公网防穿透 (223.5.5.5, 119.29.29.29)"
-        case .custom:
-            return "自定义 IPv4 DNS"
+        case .publicGlobal:
+            return "全球公网 (\(DNSPolicy.globalPublicServers.joined(separator: ", ")))"
+        case .publicChina:
+            return "中国公网 (\(DNSPolicy.chinaPublicServers.joined(separator: ", ")))"
         case .dhcp:
-            return "继承 DHCP DNS"
+            return "跟随手机 DHCP"
+        case .custom:
+            return "自定义 DNS"
         }
     }
 
     init(policy: DNSPolicy) {
         switch policy {
-        case .publicDefault:
-            self = .publicDefault
+        case .publicGlobal:
+            self = .publicGlobal
+        case .publicChina:
+            self = .publicChina
         case .custom:
             self = .custom
         case .dhcp:
@@ -32,13 +37,15 @@ enum DNSPolicyChoice: String, CaseIterable, Identifiable, Sendable {
 
     func makePolicy(customAddresses: [String]) -> DNSPolicy {
         switch self {
-        case .publicDefault:
-            return .publicDefault
-        case .custom:
-            let cleaned = customAddresses.filter { !$0.isEmpty }
-            return cleaned.isEmpty ? .publicDefault : .custom(cleaned)
+        case .publicGlobal:
+            return .publicGlobal
+        case .publicChina:
+            return .publicChina
         case .dhcp:
             return .dhcp
+        case .custom:
+            let cleaned = customAddresses.filter { !$0.isEmpty }
+            return cleaned.isEmpty ? DNSPolicy.localeDefault() : .custom(cleaned)
         }
     }
 }

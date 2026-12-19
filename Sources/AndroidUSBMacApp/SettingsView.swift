@@ -35,7 +35,7 @@ struct SettingsView: View {
                 }
 
                 if viewModel.dnsChoice == .custom {
-                    TextField("自定义 IPv4 DNS（逗号分隔）", text: $viewModel.customDNSInput, prompt: Text("例如 223.5.5.5, 119.29.29.29"))
+                    TextField("自定义 IPv4 DNS（逗号分隔）", text: $viewModel.customDNSInput, prompt: Text("例如 1.1.1.1, 8.8.8.8"))
                         .font(.system(.body, design: .monospaced))
                         .onSubmit(viewModel.pushConfig)
                         .onChange(of: viewModel.customDNSInput) {
@@ -48,7 +48,7 @@ struct SettingsView: View {
                         viewModel.pushConfig()
                     }
 
-                Text("仅通过 com.apple/com.androidusbmac 子锚点快拒公网 IPv6，对内置 Wi-Fi（en0）零修改。")
+                Text("仅通过 \(IPCConstants.pfAnchorName) 子锚点快拒公网 IPv6，对原有 Wi-Fi / 以太网配置零修改。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -66,14 +66,14 @@ struct SettingsView: View {
                         .textSelection(.enabled)
                 }
 
-                TextField("自定义 adb 路径（可选）", text: $viewModel.customADBPathInput, prompt: Text("/opt/homebrew/bin/adb"))
+                TextField("自定义 adb 路径（可选）", text: $viewModel.customADBPathInput, prompt: Text("留空自动探测（Homebrew / Android SDK / PATH）"))
                     .font(.system(.body, design: .monospaced))
                     .onSubmit(viewModel.pushConfig)
                     .onChange(of: viewModel.customADBPathInput) {
                         viewModel.pushConfig()
                     }
 
-                Text("仅在手机开启 USB 调试且超出 15 秒手动关闭冷却期时触发；若被 ColorOS 拦截将自动回退系统设置页。")
+                Text("仅在手机开启 USB 调试且超出 15 秒手动关闭冷却期时触发；若被系统权限限制拦截，将自动打开手机共享设置页。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -107,7 +107,7 @@ struct SettingsView: View {
             Button("重置网络状态", role: .destructive, action: viewModel.resetNetworkState)
             Button("取消", role: .cancel) {}
         } message: {
-            Text("将清理本工具创建的虚拟网卡、SCPreferences 服务与 pf 子锚点 Token，内置 Wi-Fi（en0）不受影响。")
+            Text("将清理本工具创建的虚拟网卡、网络服务与 pf 防火墙规则，原有 Wi-Fi / 以太网配置不受影响。")
         }
         .task {
             await viewModel.refreshADBStatus()

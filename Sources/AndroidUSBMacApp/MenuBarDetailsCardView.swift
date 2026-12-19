@@ -34,18 +34,27 @@ struct MenuBarDetailsCardView: View {
             detailRow(label: "系统主出口", value: snapshot.primaryInterface ?? "—", monospaced: true)
 
             HStack {
-                Text("FlClash TUN")
+                Text("VPN / 代理 TUN")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(snapshot.flClashTUNActive ? .green : .secondary.opacity(0.5))
-                        .frame(width: 6, height: 6)
-                        .accessibilityHidden(true)
-                    Text(snapshot.flClashTUNActive ? "在线 (utun)" : "未开启")
+                if let primaryTUN = snapshot.primaryTUNInterface {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(.green)
+                            .frame(width: 6, height: 6)
+                            .accessibilityHidden(true)
+                        Text(tunSummaryText(primary: primaryTUN, totalCount: snapshot.activeTUNInterfaces.count))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    .help(tunTooltipText(for: snapshot.activeTUNInterfaces))
+                } else {
+                    Text("无（直连）")
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(snapshot.flClashTUNActive ? .primary : .secondary)
+                        .foregroundStyle(.secondary)
                 }
             }
 
@@ -61,6 +70,26 @@ struct MenuBarDetailsCardView: View {
         }
         .padding(12)
         .background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 10))
+    }
+
+    private func tunSummaryText(primary: TUNInterfaceInfo, totalCount: Int) -> String {
+        let base: String
+        if let owner = primary.ownerName?.trimmingCharacters(in: .whitespacesAndNewlines), !owner.isEmpty {
+            base = "\(owner) (\(primary.interfaceName))"
+        } else {
+            base = "活跃 (\(primary.interfaceName))"
+        }
+        return totalCount > 1 ? "\(base) +\(totalCount - 1)" : base
+    }
+
+    private func tunTooltipText(for interfaces: [TUNInterfaceInfo]) -> String {
+        interfaces.map { info in
+            if let ip = info.ipv4Address?.trimmingCharacters(in: .whitespacesAndNewlines), !ip.isEmpty {
+                return "\(info.displayLabel) — \(ip)"
+            }
+            return info.displayLabel
+        }
+        .joined(separator: "\n")
     }
 
     private func detailRow(label: String, value: String, monospaced: Bool = false) -> some View {

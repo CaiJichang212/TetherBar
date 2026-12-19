@@ -3,7 +3,7 @@ import Foundation
 import SharedIPC
 
 actor HelperIPCClient {
-    static let defaultSocketPath = "/var/run/android-usb-mac.sock"
+    static let defaultSocketPath = IPCConstants.socketPath
 
     private let socketPath: String
     private var activeFD: Int32 = -1
