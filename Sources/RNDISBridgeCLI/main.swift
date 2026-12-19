@@ -102,14 +102,16 @@ private func runBridge() -> Int32 {
     print("Press Ctrl-C to stop...")
 
     var lastStats = rndis_bridge_stats_t()
+    var elapsedSeconds = 0
     while gStopRequested == 0 {
         sleep(1)
+        elapsedSeconds += 1
         var stats = rndis_bridge_stats_t()
         rndis_bridge_read_stats(activeBridge, &stats)
         let rxDelta = stats.rx_bytes &- lastStats.rx_bytes
         let txDelta = stats.tx_bytes &- lastStats.tx_bytes
         print(
-            "stats: rx=\(rxDelta) B/s (\(stats.rx_packets) pkts) " +
+            "[\(elapsedSeconds)s] stats: rx=\(rxDelta) B/s (\(stats.rx_packets) pkts) " +
             "tx=\(txDelta) B/s (\(stats.tx_packets) pkts) drops=\(stats.drops)"
         )
         fflush(stdout)
@@ -126,8 +128,11 @@ let args = CommandLine.arguments.dropFirst()
 if args.contains("--scan") || args.isEmpty {
     exit(runScan())
 } else if args.contains("--run") {
+    if args.contains("--debug") {
+        setenv("RNDIS_BRIDGE_DEBUG", "1", 1)
+    }
     exit(runBridge())
 } else {
-    fputs("Usage: RNDISBridgeCLI [--scan | --run]\n", stderr)
+    fputs("Usage: RNDISBridgeCLI [--scan | --run [--debug]]\n", stderr)
     exit(2)
 }

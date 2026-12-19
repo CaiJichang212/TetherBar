@@ -279,4 +279,44 @@ struct CRNDISBridgeTests {
         #expect(tpCount == 0)
         #expect(tpCollector.frames.isEmpty)
     }
+
+    @Test("rndis_parse_bpf_chunk handles XNU DLT_EN10MB bh_hdrlen=18 (smaller than sizeof(bpf_hdr)=20)")
+    func parseBPFChunkRealXNUHeaderLen() {
+        func makeXNURecord(payload: [UInt8]) -> [UInt8] {
+            let hdrLen = 18 // XNU SIZEOF_BPF_HDR for DLT_EN10MB
+            #expect(hdrLen < MemoryLayout<bpf_hdr>.size)
+            let rawLen = hdrLen + payload.count
+            let alignedLen = (rawLen + 3) & ~3
+            var buf = [UInt8](repeating: 0, count: alignedLen)
+            var hdr = bpf_hdr()
+            hdr.bh_caplen = UInt32(payload.count)
+            hdr.bh_datalen = UInt32(payload.count)
+            hdr.bh_hdrlen = UInt16(hdrLen)
+            withUnsafeBytes(of: hdr) { raw in
+                for i in 0..<hdrLen {
+                    buf[i] = raw[i]
+                }
+            }
+            for (i, b) in payload.enumerated() {
+                buf[hdrLen + i] = b
+            }
+            return buf
+        }
+
+        let f1 = Array<UInt8>(repeating: 0xDE, count: 42) // ARP-like
+        let f2 = Array<UInt8>(repeating: 0xAD, count: 342) // DHCP-like
+        let chunk = makeXNURecord(payload: f1) + makeXNURecord(payload: f2)
+
+        let collector = FrameCollector()
+        let count = chunk.withUnsafeBufferPointer { buf in
+            rndis_parse_bpf_chunk(
+                buf.baseAddress,
+                buf.count,
+                collectFrame,
+                Unmanaged.passUnretained(collector).toOpaque()
+            )
+        }
+        #expect(count == 2)
+        #expect(collector.frames == [f1, f2])
+    }
 }

@@ -1,13 +1,23 @@
 #include "rndis_internal.h"
 
 #include <errno.h>
-#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/event.h>
+#include <sys/select.h>
 #include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
+
+static int bridge_debug_enabled(void) {
+    const char *env = getenv("RNDIS_BRIDGE_DEBUG");
+    return (env && env[0] != '\0' && strcmp(env, "0") != 0) ? 1 : 0;
+}
+
+static _Atomic uint32_t g_dbg_bpf_reads = 0;
+static _Atomic uint32_t g_dbg_tx_done = 0;
+static _Atomic uint32_t g_dbg_rx_done = 0;
 
 enum rndis_ctrl_state {
     CTRL_STATE_INIT_SEND = 0,
@@ -420,6 +430,11 @@ static void on_rx_frame(const uint8_t *frame, size_t frame_len, void *ctx) {
         atomic_fetch_add(&b->rx_bytes, (uint64_t)frame_len);
         atomic_fetch_add(&b->rx_packets, 1);
     } else {
+        if (bridge_debug_enabled()) {
+            fprintf(stderr, "[DEBUG] write(bpf_fd, %zu) failed: w=%zd errno=%d (%s)\n",
+                    frame_len, w, errno, strerror(errno));
+            fflush(stderr);
+        }
         atomic_fetch_add(&b->drops, 1);
     }
 }
@@ -444,11 +459,23 @@ static void LIBUSB_CALL on_rx_complete(struct libusb_transfer *t) {
 
     if (t->status == LIBUSB_TRANSFER_COMPLETED && t->actual_length > 0) {
         uint64_t drops = 0;
-        (void)rndis_unpack_packets(slot->buf, (size_t)t->actual_length, on_rx_frame, b, &drops);
+        size_t unpacked = rndis_unpack_packets(slot->buf, (size_t)t->actual_length, on_rx_frame, b, &drops);
+        if (bridge_debug_enabled()) {
+            uint32_t n = atomic_fetch_add(&g_dbg_rx_done, 1);
+            if (n < 5) {
+                fprintf(stderr, "[DEBUG] RX #%u: status=%d actual=%d unpacked=%zu drops=%llu\n",
+                        n + 1, (int)t->status, t->actual_length, unpacked, (unsigned long long)drops);
+                fflush(stderr);
+            }
+        }
         if (drops > 0) {
             atomic_fetch_add(&b->drops, drops);
         }
     } else if (t->status == LIBUSB_TRANSFER_OVERFLOW || t->status == LIBUSB_TRANSFER_ERROR) {
+        if (bridge_debug_enabled()) {
+            fprintf(stderr, "[DEBUG] RX error: status=%d actual=%d\n", (int)t->status, t->actual_length);
+            fflush(stderr);
+        }
         atomic_fetch_add(&b->drops, 1);
     }
 
@@ -511,11 +538,24 @@ static void LIBUSB_CALL on_tx_complete(struct libusb_transfer *t) {
             report_fatal(b, RNDIS_ERR_NO_DEVICE, "USB device disconnected during TX");
         }
     } else if (t->status == LIBUSB_TRANSFER_COMPLETED) {
+        if (bridge_debug_enabled()) {
+            uint32_t n = atomic_fetch_add(&g_dbg_tx_done, 1);
+            if (n < 5) {
+                fprintf(stderr, "[DEBUG] TX #%u: status=%d actual=%d\n",
+                        n + 1, (int)t->status, t->actual_length);
+                fflush(stderr);
+            }
+        }
         if (t->actual_length > (int)RNDIS_PACKET_HEADER_LEN) {
             atomic_fetch_add(&b->tx_bytes, (uint64_t)(t->actual_length - (int)RNDIS_PACKET_HEADER_LEN));
             atomic_fetch_add(&b->tx_packets, 1);
         }
     } else if (t->status != LIBUSB_TRANSFER_CANCELLED) {
+        if (bridge_debug_enabled()) {
+            fprintf(stderr, "[DEBUG] TX error: status=%d actual=%d\n",
+                    (int)t->status, t->actual_length);
+            fflush(stderr);
+        }
         atomic_fetch_add(&b->drops, 1);
     }
 
@@ -617,11 +657,16 @@ static void on_bpf_frame(const uint8_t *frame, size_t frame_len, void *ctx) {
         1000
     );
     /* Required for USB 2.0 512B / USB 3.x 1024B multiples to prevent dwc3 stalls */
-    slot->transfer->flags |= LIBUSB_TRANSFER_ADD_ZERO_PACKET;
+    slot->transfer->flags = LIBUSB_TRANSFER_ADD_ZERO_PACKET;
 
     atomic_fetch_add(&b->in_flight_count, 1);
     int r = libusb_submit_transfer(slot->transfer);
     if (r != 0) {
+        if (bridge_debug_enabled()) {
+            fprintf(stderr, "[DEBUG] TX submit failed: %d (%s) len=%zu\n",
+                    r, libusb_error_name(r), packed_len);
+            fflush(stderr);
+        }
         atomic_fetch_sub(&b->in_flight_count, 1);
         atomic_store(&slot->in_use, 0);
         atomic_fetch_add(&b->drops, 1);
@@ -711,42 +756,132 @@ static void *usb_thread_main(void *arg) {
     return NULL;
 }
 
-/* ---- Thread 2: BPF non-blocking poll() read loop ---- */
+/* ---- Thread 2: BPF non-blocking kqueue() read loop (with select() fallback) ---- */
 
-static void *bpf_thread_main(void *arg) {
-    rndis_bridge_t *b = (rndis_bridge_t *)arg;
-    struct pollfd pfds[2];
-    pfds[0].fd = b->bpf_fd;
-    pfds[0].events = POLLIN;
-    pfds[1].fd = b->stop_pipe[0];
-    pfds[1].events = POLLIN;
-
-    while (!atomic_load(&b->stopping)) {
-        pfds[0].revents = 0;
-        pfds[1].revents = 0;
-
-        int pr = poll(pfds, 2, -1);
-        if (pr < 0) {
-            if (errno == EINTR) {
-                continue;
+static void drain_bpf_fd(rndis_bridge_t *b) {
+    int dbg = bridge_debug_enabled();
+    for (;;) {
+        ssize_t n = read(b->bpf_fd, b->bpf_read_buf, b->bpf_blen);
+        if (n > 0) {
+            size_t parsed = rndis_parse_bpf_chunk(b->bpf_read_buf, (size_t)n, on_bpf_frame, b);
+            if (dbg) {
+                uint32_t cnt = atomic_fetch_add(&g_dbg_bpf_reads, 1);
+                if (cnt < 5) {
+                    fprintf(stderr, "[DEBUG] BPF read #%u: %zd bytes, %zu frame(s)\n",
+                            cnt + 1, n, parsed);
+                    fflush(stderr);
+                }
+            }
+        } else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            break;
+        } else if (n < 0 && errno == EINTR) {
+            continue;
+        } else {
+            if (dbg && n < 0) {
+                fprintf(stderr, "[DEBUG] BPF read error: errno=%d (%s)\n",
+                        errno, strerror(errno));
+                fflush(stderr);
             }
             break;
         }
-        if (pfds[1].revents & (POLLIN | POLLHUP | POLLERR)) {
-            break;
+    }
+}
+
+static void *bpf_thread_main(void *arg) {
+    rndis_bridge_t *b = (rndis_bridge_t *)arg;
+    int dbg = bridge_debug_enabled();
+
+    int kq = kqueue();
+    int use_kqueue = 0;
+
+    if (kq >= 0) {
+        struct kevent changelist[2];
+        struct kevent receipts[2];
+        EV_SET(&changelist[0], (uintptr_t)b->bpf_fd, EVFILT_READ,
+               EV_ADD | EV_ENABLE | EV_RECEIPT, 0, 0, NULL);
+        EV_SET(&changelist[1], (uintptr_t)b->stop_pipe[0], EVFILT_READ,
+               EV_ADD | EV_ENABLE | EV_RECEIPT, 0, 0, NULL);
+        int reg = kevent(kq, changelist, 2, receipts, 2, NULL);
+        if (reg == 2 &&
+            (receipts[0].flags & EV_ERROR) && receipts[0].data == 0 &&
+            (receipts[1].flags & EV_ERROR) && receipts[1].data == 0) {
+            use_kqueue = 1;
+        } else {
+            if (dbg) {
+                fprintf(stderr,
+                        "[DEBUG] kqueue registration failed (reg=%d, bpf_err=%ld, pipe_err=%ld), falling back to select()\n",
+                        reg,
+                        (reg >= 1) ? (long)receipts[0].data : (long)errno,
+                        (reg >= 2) ? (long)receipts[1].data : (long)errno);
+                fflush(stderr);
+            }
+            close(kq);
+            kq = -1;
         }
-        if (pfds[0].revents & POLLIN) {
-            for (;;) {
-                ssize_t n = read(b->bpf_fd, b->bpf_read_buf, b->bpf_blen);
-                if (n > 0) {
-                    (void)rndis_parse_bpf_chunk(b->bpf_read_buf, (size_t)n, on_bpf_frame, b);
-                } else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-                    break;
-                } else if (n < 0 && errno == EINTR) {
+    }
+
+    if (dbg) {
+        fprintf(stderr, "[DEBUG] bpf_thread_main started: backend=%s bpf_blen=%u\n",
+                use_kqueue ? "kqueue" : "select", b->bpf_blen);
+        fflush(stderr);
+    }
+
+    if (use_kqueue) {
+        struct kevent events[4];
+        while (!atomic_load(&b->stopping)) {
+            int nev = kevent(kq, NULL, 0, events, 4, NULL);
+            if (nev < 0) {
+                if (errno == EINTR) {
                     continue;
-                } else {
+                }
+                if (dbg) {
+                    fprintf(stderr, "[DEBUG] kevent wait error: errno=%d (%s)\n",
+                            errno, strerror(errno));
+                    fflush(stderr);
+                }
+                break;
+            }
+            int should_stop = 0;
+            for (int i = 0; i < nev; i++) {
+                if (events[i].ident == (uintptr_t)b->stop_pipe[0]) {
+                    should_stop = 1;
                     break;
                 }
+                if (events[i].ident == (uintptr_t)b->bpf_fd) {
+                    drain_bpf_fd(b);
+                }
+            }
+            if (should_stop) {
+                break;
+            }
+        }
+        close(kq);
+    } else {
+        /* Fallback: select() avoids Darwin poll() POLLNVAL bug on /dev/bpf* */
+        int nfds = ((b->bpf_fd > b->stop_pipe[0]) ? b->bpf_fd : b->stop_pipe[0]) + 1;
+        while (!atomic_load(&b->stopping)) {
+            fd_set readfds;
+            FD_ZERO(&readfds);
+            FD_SET(b->bpf_fd, &readfds);
+            FD_SET(b->stop_pipe[0], &readfds);
+
+            int sr = select(nfds, &readfds, NULL, NULL, NULL);
+            if (sr < 0) {
+                if (errno == EINTR) {
+                    continue;
+                }
+                if (dbg) {
+                    fprintf(stderr, "[DEBUG] select error: errno=%d (%s)\n",
+                            errno, strerror(errno));
+                    fflush(stderr);
+                }
+                break;
+            }
+            if (FD_ISSET(b->stop_pipe[0], &readfds)) {
+                break;
+            }
+            if (FD_ISSET(b->bpf_fd, &readfds)) {
+                drain_bpf_fd(b);
             }
         }
     }

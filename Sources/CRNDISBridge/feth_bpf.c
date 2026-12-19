@@ -7,6 +7,7 @@
 #include <net/if_dl.h>
 #include <net/if_media.h>
 #include <spawn.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -410,11 +411,10 @@ int rndis_bpf_open_and_configure(
         }
     }
 
-    /* 3. BIOCIMMEDIATE=1, BIOCSHDRCMPLT=1, BIOCSSEESENT=0 */
+    /* 3. BIOCSHDRCMPLT=1, BIOCSSEESENT=0 */
     u_int one = 1;
     u_int zero = 0;
-    if (ioctl(fd, BIOCIMMEDIATE, &one) < 0 ||
-        ioctl(fd, BIOCSHDRCMPLT, &one) < 0 ||
+    if (ioctl(fd, BIOCSHDRCMPLT, &one) < 0 ||
         ioctl(fd, BIOCSSEESENT, &zero) < 0) {
         close(fd);
         return RNDIS_ERR_BPF;
@@ -429,8 +429,9 @@ int rndis_bpf_open_and_configure(
         return RNDIS_ERR_BPF;
     }
 
-    /* 5. BIOCPROMISC AFTER BIOCSETIF */
-    if (ioctl(fd, BIOCPROMISC, NULL) < 0) {
+    /* 5. BIOCPROMISC and BIOCIMMEDIATE=1 AFTER BIOCSETIF */
+    if (ioctl(fd, BIOCPROMISC, NULL) < 0 ||
+        ioctl(fd, BIOCIMMEDIATE, &one) < 0) {
         close(fd);
         return RNDIS_ERR_BPF;
     }
@@ -447,13 +448,17 @@ int rndis_bpf_open_and_configure(
     return RNDIS_OK;
 }
 
+/* XNU SIZEOF_BPF_HDR is 18 bytes while sizeof(struct bpf_hdr) is 20 due to tail padding. */
+#define RNDIS_BPF_HDR_MIN_SIZE \
+    (offsetof(struct bpf_hdr, bh_hdrlen) + sizeof(((struct bpf_hdr *)0)->bh_hdrlen))
+
 size_t rndis_parse_bpf_chunk(
     const uint8_t *buf,
     size_t len,
     rndis_frame_cb on_frame,
     void *ctx
 ) {
-    if (!buf || len < sizeof(struct bpf_hdr)) {
+    if (!buf || len < RNDIS_BPF_HDR_MIN_SIZE) {
         return 0;
     }
 
@@ -462,14 +467,15 @@ size_t rndis_parse_bpf_chunk(
 
     while (offset < len) {
         size_t remaining = len - offset;
-        if (remaining < sizeof(struct bpf_hdr)) {
+        if (remaining < RNDIS_BPF_HDR_MIN_SIZE) {
             break;
         }
 
         struct bpf_hdr bh;
-        memcpy(&bh, buf + offset, sizeof(bh));
+        memset(&bh, 0, sizeof(bh));
+        memcpy(&bh, buf + offset, RNDIS_BPF_HDR_MIN_SIZE);
 
-        if (bh.bh_hdrlen < sizeof(struct bpf_hdr)) {
+        if (bh.bh_hdrlen < RNDIS_BPF_HDR_MIN_SIZE) {
             break;
         }
         if ((size_t)bh.bh_hdrlen > remaining) {
