@@ -75,7 +75,9 @@ actor HelperIPCClient {
             eventContinuation?.yield(.connectionStateChanged(true))
 
             _ = await send(.requestSnapshot)
-            await readUntilDisconnected(fd: fd)
+            if let continuation = eventContinuation {
+                await Self.readUntilDisconnectedOffActor(fd: fd, continuation: continuation)
+            }
 
             if activeFD == fd {
                 closeActiveSocket()
@@ -90,46 +92,77 @@ actor HelperIPCClient {
         }
     }
 
-    private func readUntilDisconnected(fd: Int32) async {
-        var frameBuffer = IPCFrameBuffer()
-        var chunk = [UInt8](repeating: 0, count: 16_384)
+    private nonisolated static func readUntilDisconnectedOffActor(
+        fd: Int32,
+        continuation: AsyncStream<HelperIPCClientEvent>.Continuation
+    ) async {
+        let shouldStop = StopFlag()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                DispatchQueue.global(qos: .utility).async {
+                    var frameBuffer = IPCFrameBuffer()
+                    var chunk = [UInt8](repeating: 0, count: 16_384)
 
-        while !Task.isCancelled {
-            let ready = Self.waitReadable(fd: fd, timeoutMs: 250)
-            if ready == 0 {
-                continue
-            }
-            if ready < 0 {
-                return
-            }
+                    while !shouldStop.isSet {
+                        let ready = waitReadable(fd: fd, timeoutMs: 250)
+                        if ready == 0 {
+                            continue
+                        }
+                        if ready < 0 {
+                            break
+                        }
 
-            let bytesRead = chunk.withUnsafeMutableBytes { rawBuffer -> Int in
-                guard let base = rawBuffer.baseAddress else { return -1 }
-                return Darwin.read(fd, base, rawBuffer.count)
-            }
+                        let bytesRead = chunk.withUnsafeMutableBytes { rawBuffer -> Int in
+                            guard let base = rawBuffer.baseAddress else { return -1 }
+                            return Darwin.read(fd, base, rawBuffer.count)
+                        }
 
-            if bytesRead == 0 {
-                return
-            }
-            if bytesRead < 0 {
-                if errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK {
-                    continue
-                }
-                return
-            }
+                        if bytesRead == 0 {
+                            break
+                        }
+                        if bytesRead < 0 {
+                            if errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK {
+                                continue
+                            }
+                            break
+                        }
 
-            frameBuffer.append(Data(chunk[0..<bytesRead]))
-            do {
-                let payloads = try frameBuffer.drainFrames()
-                for payload in payloads {
-                    if let envelope = try? IPCFraming.decodePayload(IPCEventEnvelope.self, from: payload) {
-                        eventContinuation?.yield(.received(envelope.event))
+                        frameBuffer.append(Data(chunk[0..<bytesRead]))
+                        do {
+                            let payloads = try frameBuffer.drainFrames()
+                            for payload in payloads {
+                                if let envelope = try? IPCFraming.decodePayload(IPCEventEnvelope.self, from: payload) {
+                                    continuation.yield(.received(envelope.event))
+                                }
+                            }
+                        } catch {
+                            frameBuffer.clear()
+                            break
+                        }
                     }
+
+                    done.resume()
                 }
-            } catch {
-                frameBuffer.clear()
-                return
             }
+        } onCancel: {
+            shouldStop.set()
+        }
+    }
+
+    private final class StopFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var flag = false
+
+        var isSet: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return flag
+        }
+
+        func set() {
+            lock.lock()
+            flag = true
+            lock.unlock()
         }
     }
 
