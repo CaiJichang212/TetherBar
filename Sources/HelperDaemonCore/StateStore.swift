@@ -1,4 +1,5 @@
 import CRNDISBridge
+import Darwin
 import Foundation
 import SharedIPC
 
@@ -9,6 +10,7 @@ public struct FakeSysctlSnapshot: Codable, Sendable, Equatable {
     public var tsoSupport: Int32
     public var fcs: Int32
     public var trailerLength: Int32
+    public var presentMask: UInt32
 
     public init(
         hwcsum: Int32,
@@ -16,7 +18,8 @@ public struct FakeSysctlSnapshot: Codable, Sendable, Equatable {
         nxattach: Int32,
         tsoSupport: Int32,
         fcs: Int32,
-        trailerLength: Int32
+        trailerLength: Int32,
+        presentMask: UInt32 = RNDIS_SYSCTL_MASK_ALL
     ) {
         self.hwcsum = hwcsum
         self.bsdMode = bsdMode
@@ -24,6 +27,7 @@ public struct FakeSysctlSnapshot: Codable, Sendable, Equatable {
         self.tsoSupport = tsoSupport
         self.fcs = fcs
         self.trailerLength = trailerLength
+        self.presentMask = presentMask
     }
 
     public init?(cSnapshot: rndis_fake_sysctls_t) {
@@ -34,6 +38,28 @@ public struct FakeSysctlSnapshot: Codable, Sendable, Equatable {
         self.tsoSupport = cSnapshot.tso_support
         self.fcs = cSnapshot.fcs
         self.trailerLength = cSnapshot.trailer_length
+        self.presentMask = cSnapshot.present_mask != 0 ? cSnapshot.present_mask : RNDIS_SYSCTL_MASK_ALL
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case hwcsum
+        case bsdMode
+        case nxattach
+        case tsoSupport
+        case fcs
+        case trailerLength
+        case presentMask
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.hwcsum = try container.decode(Int32.self, forKey: .hwcsum)
+        self.bsdMode = try container.decode(Int32.self, forKey: .bsdMode)
+        self.nxattach = try container.decode(Int32.self, forKey: .nxattach)
+        self.tsoSupport = try container.decode(Int32.self, forKey: .tsoSupport)
+        self.fcs = try container.decode(Int32.self, forKey: .fcs)
+        self.trailerLength = try container.decode(Int32.self, forKey: .trailerLength)
+        self.presentMask = try container.decodeIfPresent(UInt32.self, forKey: .presentMask) ?? RNDIS_SYSCTL_MASK_ALL
     }
 
     public var toCSnapshot: rndis_fake_sysctls_t {
@@ -44,7 +70,8 @@ public struct FakeSysctlSnapshot: Codable, Sendable, Equatable {
             tso_support: tsoSupport,
             fcs: fcs,
             trailer_length: trailerLength,
-            valid: 1
+            valid: 1,
+            present_mask: presentMask
         )
     }
 }
@@ -131,8 +158,14 @@ public final class StateStore: Sendable {
 
         let directory = fileURL.deletingLastPathComponent()
         do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(
+                at: directory,
+                withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700]
+            )
+            _ = chmod(directory.path, 0o700)
             try data.write(to: fileURL, options: [.atomic])
+            _ = chmod(fileURL.path, 0o600)
         } catch {
             throw StateStoreError.ioFailed(error.localizedDescription)
         }

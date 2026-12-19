@@ -90,17 +90,11 @@ public enum StateMachineRules {
         }
     }
 
-    /// Prioritizes OPPO Vendor ID (0x22d9) when picking among USB candidates.
+    /// Vendor-agnostic candidate selection: prefers tethering-ready devices first, then ADB-only devices.
     public static func selectPreferredCandidateIndex(from candidates: [(vid: UInt16, hasTethering: Bool)]) -> Int? {
         guard !candidates.isEmpty else { return nil }
-        if let oppoTether = candidates.firstIndex(where: { $0.vid == USBDeviceMonitor.oppoVendorID && $0.hasTethering }) {
-            return oppoTether
-        }
         if let anyTether = candidates.firstIndex(where: { $0.hasTethering }) {
             return anyTether
-        }
-        if let oppoAny = candidates.firstIndex(where: { $0.vid == USBDeviceMonitor.oppoVendorID }) {
-            return oppoAny
         }
         return 0
     }
@@ -286,7 +280,7 @@ public actor HelperCoordinator {
             phase: .idle,
             primaryInterface: networkManager.readPrimaryInterface(),
             pfAnchorStatus: .inactive,
-            flClashTUNActive: ConnectivityProbe.isFlClashTUNActive(),
+            activeTUNInterfaces: ConnectivityProbe.detectActiveTUNInterfaces(),
             updatedAt: Date()
         )
         broadcastState()
@@ -342,7 +336,7 @@ public actor HelperCoordinator {
 
         case .requestSnapshot:
             snapshot.primaryInterface = networkManager.readPrimaryInterface()
-            snapshot.flClashTUNActive = ConnectivityProbe.isFlClashTUNActive()
+            snapshot.activeTUNInterfaces = ConnectivityProbe.detectActiveTUNInterfaces(forceRefresh: true)
             snapshot.updatedAt = Date()
             ipcServer?.send(.stateChanged(snapshot), to: clientFD)
             ipcServer?.send(.commandAck(requestID: envelope.requestID, ok: true, errorMessage: nil), to: clientFD)
@@ -350,7 +344,7 @@ public actor HelperCoordinator {
     }
 
     private func publishDiagnostics(_ report: DiagnosticsReport) {
-        snapshot.flClashTUNActive = report.flClashTUNActive
+        snapshot.activeTUNInterfaces = report.activeTUNInterfaces
         snapshot.primaryInterface = report.primaryInterface
         ipcServer?.broadcast(.diagnosticsCompleted(report))
         for warning in report.warnings {
@@ -369,7 +363,7 @@ public actor HelperCoordinator {
                 .warningRaised(
                     DiagnosticWarning(
                         kind: .manualToggleRequired,
-                        message: "请在 OPPO 手机通知栏手动开启「USB 网络共享」",
+                        message: "请在 Android 手机通知栏或设置中手动开启「USB 网络共享」",
                         suggestion: "开启后 Mac 将自动完成连接与优先级配置"
                     )
                 )
@@ -433,19 +427,35 @@ public actor HelperCoordinator {
 
         activeDeviceKey = key
         if target.is_native_ncm_ecm != 0 || target.kernel_driver_active != 0 {
-            startBorrowedNativeFlow(locationID: target.location_id)
+            startBorrowedNativeFlow(
+                locationID: target.location_id,
+                vendorID: target.vid,
+                productID: target.pid,
+                serial: serial
+            )
         } else {
             startRNDISBridgeFlow(target: target)
         }
     }
 
-    private func startBorrowedNativeFlow(locationID: UInt32) {
+    private func startBorrowedNativeFlow(
+        locationID: UInt32,
+        vendorID: UInt16,
+        productID: UInt16,
+        serial: String
+    ) {
         snapshot.protocolMode = .cdcNcm
         transition(to: .negotiatingLink)
 
         Task { [weak self] in
-            guard let bsdName = await USBDeviceMonitor.waitForNativeNetworkInterface(locationID: locationID, timeoutSeconds: 2.0) else {
-                await self?.handleSetupFailure("未能在 2 秒内检测到原生 CDC-NCM 网卡接口")
+            guard let bsdName = await USBDeviceMonitor.waitForNativeNetworkInterface(
+                locationID: locationID,
+                vendorID: vendorID,
+                productID: productID,
+                serial: serial,
+                timeoutSeconds: 5.0
+            ) else {
+                await self?.handleSetupFailure("未能在 5 秒内检测到原生 CDC-NCM 网卡接口")
                 return
             }
             await self?.configureBorrowedNativeService(bsdName: bsdName)
@@ -455,9 +465,12 @@ public actor HelperCoordinator {
     private func configureBorrowedNativeService(bsdName: String) {
         transition(to: .configuringNetwork)
         do {
+            let activeTUNs = ConnectivityProbe.detectActiveTUNInterfaces()
+            let disableIPv6 = config.enablePFIPv6Protection || !activeTUNs.isEmpty
             let (setID, ownership) = try networkManager.borrowNativeService(
                 bsdName: bsdName,
-                dnsPolicy: config.dnsPolicy
+                dnsPolicy: config.dnsPolicy,
+                disableIPv6: disableIPv6
             )
             let pfToken = applyPFProtectionIfNeeded()
             let state = HelperPersistedState(
@@ -505,10 +518,13 @@ public actor HelperCoordinator {
 
         transition(to: .configuringNetwork)
         do {
+            let activeTUNs = ConnectivityProbe.detectActiveTUNInterfaces()
+            let disableIPv6 = config.enablePFIPv6Protection || !activeTUNs.isEmpty
             let (setID, ownership) = try networkManager.registerOwnedVirtualService(
                 hostIf: hostIf,
                 bpfIf: bpfIf,
-                dnsPolicy: config.dnsPolicy
+                dnsPolicy: config.dnsPolicy,
+                disableIPv6: disableIPv6
             )
             let pfToken = applyPFProtectionIfNeeded()
             log("SCPreferences registered setID=\(setID) pfStatus=\(snapshot.pfAnchorStatus)")
@@ -557,8 +573,11 @@ public actor HelperCoordinator {
             ? dhcp.dnsServers
             : config.dnsPolicy.resolvedAddresses
         snapshot.primaryInterface = networkManager.readPrimaryInterface()
-        snapshot.flClashTUNActive = ConnectivityProbe.isFlClashTUNActive()
-        log("Connected on \(interfaceName): ip=\(dhcp.ipv4Address) gw=\(dhcp.gatewayAddress ?? "nil") primary=\(snapshot.primaryInterface ?? "nil") flClash=\(snapshot.flClashTUNActive)")
+        snapshot.activeTUNInterfaces = ConnectivityProbe.detectActiveTUNInterfaces(forceRefresh: true)
+        let tunDesc = snapshot.activeTUNInterfaces.isEmpty
+            ? "none"
+            : snapshot.activeTUNInterfaces.map(\.displayLabel).joined(separator: ",")
+        log("Connected on \(interfaceName): ip=\(dhcp.ipv4Address) gw=\(dhcp.gatewayAddress ?? "nil") primary=\(snapshot.primaryInterface ?? "nil") tun=\(tunDesc)")
         transition(to: .connected)
 
         // Check subnet overlap against active physical interfaces.
@@ -574,7 +593,7 @@ public actor HelperCoordinator {
                     DiagnosticWarning(
                         kind: .subnetOverlap,
                         message: "检测到与网卡 \(names) 网段重叠",
-                        suggestion: "请在手机端关闭并重新打开一次「USB 网络共享」（ColorOS 将自动重新随机分配新网段）"
+                        suggestion: "请在手机端关闭并重新打开一次「USB 网络共享」以重新分配网段"
                     )
                 )
             )
@@ -673,10 +692,10 @@ public actor HelperCoordinator {
         ipcServer?.broadcast(.metricsUpdated(metrics))
 
         let newPrimary = networkManager.readPrimaryInterface()
-        let newFlClash = ConnectivityProbe.isFlClashTUNActive()
-        if newPrimary != snapshot.primaryInterface || newFlClash != snapshot.flClashTUNActive {
+        let newTUNs = ConnectivityProbe.detectActiveTUNInterfaces()
+        if newPrimary != snapshot.primaryInterface || newTUNs != snapshot.activeTUNInterfaces {
             snapshot.primaryInterface = newPrimary
-            snapshot.flClashTUNActive = newFlClash
+            snapshot.activeTUNInterfaces = newTUNs
             snapshot.updatedAt = now
             broadcastState()
         }
@@ -711,13 +730,13 @@ public actor HelperCoordinator {
 
     fileprivate func handleDynamicStoreChanged() {
         let previousPrimary = snapshot.primaryInterface
-        let previousFlClash = snapshot.flClashTUNActive
+        let previousTUNs = snapshot.activeTUNInterfaces
         let newPrimary = networkManager.readPrimaryInterface()
-        let newFlClash = ConnectivityProbe.isFlClashTUNActive()
+        let newTUNs = ConnectivityProbe.detectActiveTUNInterfaces(forceRefresh: true)
 
         snapshot.primaryInterface = newPrimary
-        snapshot.flClashTUNActive = newFlClash
-        if newPrimary != previousPrimary || newFlClash != previousFlClash {
+        snapshot.activeTUNInterfaces = newTUNs
+        if newPrimary != previousPrimary || newTUNs != previousTUNs {
             snapshot.updatedAt = Date()
             broadcastState()
         }

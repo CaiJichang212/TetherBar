@@ -10,6 +10,7 @@ import SharedIPC
 /// All mutable state is strictly confined to the serial `queue` passed at init.
 public final class HelperIPCServer: @unchecked Sendable {
     public static let defaultSocketName = "ipc"
+    public static var productionSocketPath: String { IPCConstants.socketPath }
     public static let defaultDevSocketPath = "/tmp/android-usb-mac-dev.sock"
 
     private final class ClientSession {
@@ -68,11 +69,17 @@ public final class HelperIPCServer: @unchecked Sendable {
         if rc == 0, activatedFD >= 0 {
             fd = activatedFD
             isUsingDevSocket = false
-        } else if let fallbackFD = createDevListenSocket(path: devSocketPath) {
-            fd = fallbackFD
-            isUsingDevSocket = true
         } else {
+            #if DEBUG
+            if let fallbackFD = createDevListenSocket(path: devSocketPath) {
+                fd = fallbackFD
+                isUsingDevSocket = true
+            } else {
+                return false
+            }
+            #else
             return false
+            #endif
         }
 
         setNonBlocking(fd)
@@ -246,6 +253,7 @@ public final class HelperIPCServer: @unchecked Sendable {
         }
     }
 
+    #if DEBUG
     private func createDevListenSocket(path: String) -> Int32? {
         let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return nil }
@@ -279,6 +287,7 @@ public final class HelperIPCServer: @unchecked Sendable {
         }
         return fd
     }
+    #endif
 
     private func setNonBlocking(_ fd: Int32) {
         let flags = Darwin.fcntl(fd, F_GETFL, 0)

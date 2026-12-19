@@ -117,7 +117,7 @@ public enum LoopbackProxyFilter {
     }
 
     /// Returns a cloned proxy dictionary only when at least one enabled proxy
-    /// points at localhost / 127.0.0.1 / ::1 (e.g. FlClash system proxy mode).
+    /// points at localhost / 127.0.0.1 / ::1 (e.g. local proxy client system proxy mode).
     public static func filterLoopbackProxies(_ rawProxies: [String: Any]) -> [String: Any] {
         var result: [String: Any] = [:]
         var hasLoopback = false
@@ -190,7 +190,7 @@ public enum LoopbackProxyFilter {
 
 public final class NetworkConfigManager: Sendable {
     public static let serviceDisplayName = "Android-USB-Mac"
-    public static let pfAnchorName = "com.apple/com.androidusbmac"
+    public static let pfAnchorName = IPCConstants.pfAnchorName
     public static let pfIPv6BlockRule = "block return out quick inet6 from any to { 2000::/3, 64:ff9b::/96 }\n"
     public static let defaultDHCPTimeoutSeconds: TimeInterval = 15.0
 
@@ -393,11 +393,12 @@ public final class NetworkConfigManager: Sendable {
     // MARK: - SCPreferences Triplet Registration & Borrowed Native Service
 
     /// Registers a persistent SCPreferences triplet for an owned virtual `fethX` interface.
-    /// Zero modification to `en0`. Never calls `ipconfig set <fethX> DHCP`.
+    /// Zero modification to existing physical interfaces. Never calls `ipconfig set <fethX> DHCP`.
     public func registerOwnedVirtualService(
         hostIf: String,
         bpfIf: String,
-        dnsPolicy: DNSPolicy
+        dnsPolicy: DNSPolicy,
+        disableIPv6: Bool = false
     ) throws -> (setID: String, ownership: ServiceOwnership) {
         let prefs = try createAndLockPreferences()
         defer { SCPreferencesUnlock(prefs) }
@@ -417,6 +418,7 @@ public final class NetworkConfigManager: Sendable {
             dnsDict["ServerAddresses"] = resolvedDNS
         }
 
+        let ipv6Method = disableIPv6 ? "Off" : "Automatic"
         let serviceDict: [String: Any] = [
             "UserDefinedName": Self.serviceDisplayName,
             "Interface": [
@@ -429,7 +431,7 @@ public final class NetworkConfigManager: Sendable {
                 "ConfigMethod": "DHCP",
             ],
             "IPv6": [
-                "ConfigMethod": "Off",
+                "ConfigMethod": ipv6Method,
             ],
             "DNS": dnsDict,
             "Proxies": inheritedProxies,
@@ -460,7 +462,8 @@ public final class NetworkConfigManager: Sendable {
     /// NEVER creates or deletes the system service entity.
     public func borrowNativeService(
         bsdName: String,
-        dnsPolicy: DNSPolicy
+        dnsPolicy: DNSPolicy,
+        disableIPv6: Bool = false
     ) throws -> (setID: String, ownership: ServiceOwnership) {
         let prefs = try createAndLockPreferences()
         defer { SCPreferencesUnlock(prefs) }
@@ -484,7 +487,7 @@ public final class NetworkConfigManager: Sendable {
         let previousOrderIndex = order.firstIndex(of: uuid) ?? order.count
 
         let previousDNS = (serviceDict["DNS"] as? [String: Any])?["ServerAddresses"] as? [String]
-        let previousIPv6 = stringDictionary(from: serviceDict["IPv6"] as? [String: Any])
+        let previousIPv6: [String: String]?
 
         // Update DNS per policy.
         let dnsPath = "/NetworkServices/\(uuid)/DNS" as CFString
@@ -495,9 +498,14 @@ public final class NetworkConfigManager: Sendable {
             SCPreferencesPathSetValue(prefs, dnsPath, ["ServerAddresses": resolvedDNS] as CFDictionary)
         }
 
-        // Temporarily set IPv6 to Off while borrowed to prevent IPv6 bypass around IPv4-only FlClash TUN.
-        let ipv6Path = "/NetworkServices/\(uuid)/IPv6" as CFString
-        SCPreferencesPathSetValue(prefs, ipv6Path, ["ConfigMethod": "Off"] as CFDictionary)
+        // Only disable IPv6 while borrowed when IPv6 protection is enabled or an active TUN is detected.
+        if disableIPv6 {
+            previousIPv6 = stringDictionary(from: serviceDict["IPv6"] as? [String: Any]) ?? ["ConfigMethod": "Automatic"]
+            let ipv6Path = "/NetworkServices/\(uuid)/IPv6" as CFString
+            SCPreferencesPathSetValue(prefs, ipv6Path, ["ConfigMethod": "Off"] as CFDictionary)
+        } else {
+            previousIPv6 = nil
+        }
 
         order.removeAll { $0 == uuid }
         order.insert(uuid, at: 0)
@@ -583,11 +591,9 @@ public final class NetworkConfigManager: Sendable {
                 SCPreferencesPathRemoveValue(prefs, dnsPath)
             }
 
-            let ipv6Path = "/NetworkServices/\(uuid)/IPv6" as CFString
             if let previousIPv6, !previousIPv6.isEmpty {
+                let ipv6Path = "/NetworkServices/\(uuid)/IPv6" as CFString
                 SCPreferencesPathSetValue(prefs, ipv6Path, previousIPv6 as CFDictionary)
-            } else {
-                SCPreferencesPathSetValue(prefs, ipv6Path, ["ConfigMethod": "Automatic"] as CFDictionary)
             }
         }
 
@@ -607,7 +613,7 @@ public final class NetworkConfigManager: Sendable {
         SCPreferencesSynchronize(prefs)
     }
 
-    /// Waits for `configd` native DHCP completion on `State:/Network/Service/<UUID>/IPv4` (up to 15s for cold OPPO handshake).
+    /// Waits for `configd` native DHCP completion on `State:/Network/Service/<UUID>/IPv4` (up to 15s for cold USB tethering handshake).
     public func waitForDHCP(
         serviceUUID: String,
         interfaceName: String,

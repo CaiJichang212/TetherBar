@@ -60,8 +60,6 @@ public struct USBDeviceMonitorCallbacks: Sendable {
 ///
 /// All IOKit callbacks are dispatched onto the supplied serial `controlQueue`.
 public final class USBDeviceMonitor: @unchecked Sendable {
-    public static let oppoVendorID: UInt16 = 0x22D9
-
     private let queue: DispatchQueue
     private let callbacks: USBDeviceMonitorCallbacks
 
@@ -213,22 +211,41 @@ public final class USBDeviceMonitor: @unchecked Sendable {
     }
 
     /// Asynchronously looks up the `BSD Name` (e.g. `en5`) of a native CDC-NCM/ECM
-    /// `IONetworkInterface` whose ancestor matches `locationID`, with 2s timeout backoff.
+    /// `IONetworkInterface` whose ancestor matches `locationID` (with USB VID/PID/serial fallback),
+    /// with 5s timeout backoff.
     public static func waitForNativeNetworkInterface(
         locationID: UInt32,
-        timeoutSeconds: TimeInterval = 2.0
+        vendorID: UInt16? = nil,
+        productID: UInt16? = nil,
+        serial: String? = nil,
+        timeoutSeconds: TimeInterval = 5.0
     ) async -> String? {
         let deadline = Date().addingTimeInterval(timeoutSeconds)
         while Date() < deadline {
-            if let bsdName = findNativeNetworkInterface(locationID: locationID) {
+            if let bsdName = findNativeNetworkInterface(
+                locationID: locationID,
+                vendorID: vendorID,
+                productID: productID,
+                serial: serial
+            ) {
                 return bsdName
             }
             try? await Task.sleep(for: .milliseconds(150))
         }
-        return findNativeNetworkInterface(locationID: locationID)
+        return findNativeNetworkInterface(
+            locationID: locationID,
+            vendorID: vendorID,
+            productID: productID,
+            serial: serial
+        )
     }
 
-    public static func findNativeNetworkInterface(locationID: UInt32) -> String? {
+    public static func findNativeNetworkInterface(
+        locationID: UInt32,
+        vendorID: UInt16? = nil,
+        productID: UInt16? = nil,
+        serial: String? = nil
+    ) -> String? {
         guard let matching = IOServiceMatching("IONetworkInterface") else {
             return nil
         }
@@ -238,21 +255,93 @@ public final class USBDeviceMonitor: @unchecked Sendable {
         }
         defer { IOObjectRelease(iterator) }
 
+        var fallbackMatch: String?
         while case let service = IOIteratorNext(iterator), service != 0 {
             defer { IOObjectRelease(service) }
-            if hasAncestorWithLocationID(service: service, targetLocationID: locationID),
-               let bsdNameRef = IORegistryEntryCreateCFProperty(
-                   service,
-                   "BSD Name" as CFString,
-                   kCFAllocatorDefault,
-                   0
-               )?.takeRetainedValue() as? String,
-               !bsdNameRef.isEmpty
-            {
+            guard let bsdNameRef = IORegistryEntryCreateCFProperty(
+                service,
+                "BSD Name" as CFString,
+                kCFAllocatorDefault,
+                0
+            )?.takeRetainedValue() as? String,
+                  !bsdNameRef.isEmpty
+            else {
+                continue
+            }
+
+            if hasAncestorWithLocationID(service: service, targetLocationID: locationID) {
                 return bsdNameRef
             }
+
+            if fallbackMatch == nil,
+               let vendorID,
+               let productID,
+               hasAncestorMatchingUSBIdentity(
+                   service: service,
+                   vendorID: vendorID,
+                   productID: productID,
+                   serial: serial
+               )
+            {
+                fallbackMatch = bsdNameRef
+            }
         }
-        return nil
+        return fallbackMatch
+    }
+
+    private static func hasAncestorMatchingUSBIdentity(
+        service: io_registry_entry_t,
+        vendorID: UInt16,
+        productID: UInt16,
+        serial: String?
+    ) -> Bool {
+        var current: io_registry_entry_t = service
+        IOObjectRetain(current)
+
+        let normalizedSerial = serial?.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        for _ in 0..<12 {
+            let vid = (IORegistryEntryCreateCFProperty(
+                current,
+                "idVendor" as CFString,
+                kCFAllocatorDefault,
+                0
+            )?.takeRetainedValue() as? NSNumber)?.uint16Value
+            let pid = (IORegistryEntryCreateCFProperty(
+                current,
+                "idProduct" as CFString,
+                kCFAllocatorDefault,
+                0
+            )?.takeRetainedValue() as? NSNumber)?.uint16Value
+
+            if vid == vendorID && pid == productID {
+                if let normalizedSerial, !normalizedSerial.isEmpty {
+                    let entrySerial = IORegistryEntryCreateCFProperty(
+                        current,
+                        "USB Serial Number" as CFString,
+                        kCFAllocatorDefault,
+                        0
+                    )?.takeRetainedValue() as? String
+                    if entrySerial == normalizedSerial {
+                        IOObjectRelease(current)
+                        return true
+                    }
+                } else {
+                    IOObjectRelease(current)
+                    return true
+                }
+            }
+
+            var parent: io_registry_entry_t = 0
+            let rc = IORegistryEntryGetParentEntry(current, kIOServicePlane, &parent)
+            IOObjectRelease(current)
+            guard rc == KERN_SUCCESS, parent != 0 else {
+                return false
+            }
+            current = parent
+        }
+        IOObjectRelease(current)
+        return false
     }
 
     private static func hasAncestorWithLocationID(service: io_registry_entry_t, targetLocationID: UInt32) -> Bool {
