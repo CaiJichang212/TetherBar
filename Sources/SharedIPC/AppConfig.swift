@@ -35,7 +35,7 @@ public struct AppConfig: Codable, Sendable, Equatable {
         enablePFIPv6Protection: Bool = true,
         enableADBAutoTrigger: Bool = false,
         customADBPath: String? = nil,
-        showSpeedInMenuBar: Bool = true
+        showSpeedInMenuBar: Bool = false
     ) {
         self.enabled = enabled
         self.keepHighestPriority = keepHighestPriority

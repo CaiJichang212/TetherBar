@@ -30,6 +30,7 @@ struct SharedIPCTests {
             ),
         ]
 
+        #expect(AppConfig.default.showSpeedInMenuBar == false)
         #expect(DNSPolicy.publicDefault.resolvedAddresses == ["223.5.5.5", "119.29.29.29"])
         #expect(DNSPolicy.custom(["9.9.9.9"]).resolvedAddresses == ["9.9.9.9"])
         #expect(DNSPolicy.dhcp.resolvedAddresses.isEmpty)
