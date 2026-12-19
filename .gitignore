@@ -41,6 +41,11 @@ cmake_install.cmake
 *.dylib
 *.so
 
+# Phase 0 experiment compiled binaries
+experiments/phase0/exp1_feth_test
+experiments/phase0/exp2_rndis_probe
+experiments/phase0/exp3_scprefs_test
+
 # Local AI / Agent / MCP configuration
 .agents/
 .mcp.json
