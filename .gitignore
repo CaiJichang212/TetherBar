@@ -61,6 +61,7 @@ experiments/phase0/exp3_scprefs_test
 *~
 
 # Logs & local environment
+log/
 *.log
 .env
 .env.local
