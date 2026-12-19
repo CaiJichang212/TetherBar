@@ -3,8 +3,8 @@
 - **版本**：v3.0
 - **日期**：2026-12-19
 - **对应需求文档**：[requirements.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/requirements.md)（v1.0）
-- **参考调研报告**：[Android-USB-Mac_调研报告.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/Android-USB-Mac_%E8%B0%83%E7%A0%94%E6%8A%A5%E5%91%8A.md)
-- **核验修订依据**：[技术架构核验报告.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/技术架构核验报告.md)（v2.0 一轮修订）+ [技术架构核验报告2.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/技术架构核验报告2.md)（v3.0 二轮修订：完成全部 5 项 P0、5 项 P1 及 4 项 P2 修订）
+- **参考调研报告**：[research-report.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/archive/research-report.md)
+- **核验修订依据**：[arch-review-v1.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/archive/arch-review-v1.md)（v2.0 一轮修订）+ [arch-review-v2.md](file:///Users/lzc/TNTprojectZ/AprojectZ/Android-USB-Mac/docs/archive/arch-review-v2.md)（v3.0 二轮修订：完成全部 5 项 P0、5 项 P1 及 4 项 P2 修订）
 - **目标平台**：MacBook Air M4（macOS 15.3 / Build 24D2059，`arm64`） + OPPO Find X9 Pro（ColorOS 15）
 
 ---
@@ -368,12 +368,18 @@ stateDiagram-v2
 
 ```text
 Android-USB-Mac/
+├── AGENTS.md                            # 大模型与协作者快速入口（红线约束 / 命令 / 索引）
+├── README.md                            # 项目简介、环境前置依赖与快速开始
 ├── docs/
+│   ├── README.md                        # 文档索引与架构章节 -> 代码模块映射
 │   ├── requirements.md                  # 已确认需求文档 (v1.0)
 │   ├── architecture.md                  # 本技术架构设计文档 (v3.0)
-│   ├── 技术架构核验报告.md               # v1.0 一轮实机核验报告
-│   ├── 技术架构核验报告2.md              # v2.0 二轮实机核验报告
-│   └── Android-USB-Mac_调研报告.md       # 前期调研报告
+│   ├── runbooks/
+│   │   └── phase0-verification.md       # 编码前最小可行性验证手册
+│   └── archive/
+│       ├── research-report.md           # 前期调研报告
+│       ├── arch-review-v1.md            # v1.0 一轮实机核验报告
+│       └── arch-review-v2.md            # v2.0 二轮实机核验报告
 ├── Package.swift                        # SwiftPM 工程定义 (macOS 15+, arm64, 静态链接 libusb-1.0.a)
 ├── Sources/
 │   ├── CRNDISBridge/                    # C17 高性能数据面静态库
@@ -396,22 +402,27 @@ Android-USB-Mac/
 │   │   ├── ConnectivityProbe.swift      # 纯 IP 字面量 Direct Probe + 双通 Stack Probe + 路由表检测
 │   │   ├── StateStore.swift             # registeredSetID / pfToken / owned & borrowed 快照与幂等清理
 │   │   └── HelperIPCServer.swift        # launch_activate_socket("ipc") 服务端
-│   └── AndroidUSBMacApp/                # 登录用户态 SwiftUI 菜单栏应用
-│       ├── AndroidUSBMacApp.swift
-│       ├── MenuBarView.swift            # MenuBarExtra + openSettings 聚焦激活
-│       ├── SettingsView.swift
-│       ├── ADBTriggerController.swift   # 可选用户态 ADB 触发 (rndis + TETHER_SETTINGS 隐式 Action 回退)
-│       ├── HelperIPCClient.swift
-│       └── AppViewModel.swift           # @MainActor @Observable
+│   ├── AndroidUSBMacApp/                # 登录用户态 SwiftUI 菜单栏应用
+│   │   ├── AndroidUSBMacApp.swift
+│   │   ├── MenuBarView.swift            # MenuBarExtra + openSettings 聚焦激活
+│   │   ├── SettingsView.swift
+│   │   ├── ADBTriggerController.swift   # 可选用户态 ADB 触发 (rndis + TETHER_SETTINGS 隐式 Action 回退)
+│   │   ├── HelperIPCClient.swift
+│   │   └── AppViewModel.swift           # @MainActor @Observable
+│   └── RNDISBridgeCLI/                  # Phase 1 数据面独立 CLI PoC 启动器
+│       └── main.swift
 ├── Packaging/
 │   ├── Info.plist                       # AndroidUSBMac.app 元数据 (CFBundleIdentifier, LSUIElement=true)
 │   ├── bundle-app.sh                    # 复制至 /Applications/AndroidUSBMac.app 并稳定签名 (自签证书/带 identifier ad-hoc)
 │   ├── com.androidusbmac.helper.plist   # RunAtLoad+KeepAlive + SockPathGroup=80 / SockPathMode=432
 │   ├── install-helper.sh                # 一键安装 Helper (root:wheel 0755) 与加载 launchd
 │   └── uninstall-helper.sh              # 干净卸载与网络/pf 引用计数回滚脚本
-└── Tests/
-    ├── CRNDISBridgeTests/               # RNDIS DataOffset+8 / 溢出边界 / BPF_WORDALIGN 单测
-    └── SharedIPCTests/                  # IPC 编解码、15s 冷却期与状态机流转单测
+├── Tests/
+│   ├── CRNDISBridgeTests/               # RNDIS DataOffset+8 / 溢出边界 / BPF_WORDALIGN 单测
+│   ├── SharedIPCTests/                  # IPC 编解码、15s 冷却期与状态机流转单测
+│   └── HelperDaemonTests/               # 状态机、冷却期、网段重叠与 state.json 幂等回滚纯逻辑单测
+└── experiments/
+    └── phase0/                          # 编码前硬件与内核最小验证实验代码（不纳入 Package.swift）
 ```
 
 ---
