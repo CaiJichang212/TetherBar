@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install libusb via Homebrew
+        run: |
+          brew install libusb
+          LIBUSB_PREFIX="$(brew --prefix libusb)"
+          echo "LIBUSB_PREFIX=${LIBUSB_PREFIX}" >> "$GITHUB_ENV"
+          ls -la "${LIBUSB_PREFIX}/include/libusb-1.0/libusb.h" "${LIBUSB_PREFIX}/lib/libusb-1.0.a"
+
+      - name: Validate packaging scripts and plists
+        run: |
+          bash -n Packaging/bundle-app.sh
+          bash -n Packaging/install-helper.sh
+          bash -n Packaging/uninstall-helper.sh
+          plutil -lint Packaging/Info.plist
+          plutil -lint Packaging/com.androidusbmac.helper.plist
+
+      - name: Build (debug)
+        run: swift build
+
+      - name: Run unit tests
+        run: swift test
+
+      - name: Build release targets
+        run: |
+          swift build -c release --product AndroidUSBMacApp
+          swift build -c release --product HelperDaemon
+
+      - name: Verify HelperDaemon statically links libusb (system dylibs only)
+        run: |
+          BIN_DIR="$(swift build -c release --show-bin-path)"
+          HELPER_BIN="${BIN_DIR}/HelperDaemon"
+          otool -L "${HELPER_BIN}"
+          NON_SYSTEM="$(otool -L "${HELPER_BIN}" | awk '/^[[:space:]]+/ { dep=$1; if (dep !~ /^\/usr\/lib\// && dep !~ /^\/System\/Library\//) print dep }')"
+          if [[ -n "${NON_SYSTEM}" ]]; then
+            echo "ERROR: HelperDaemon dynamically links non-system libraries:" >&2
+            printf '%s\n' "${NON_SYSTEM}" >&2
+            exit 1
+          fi

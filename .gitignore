@@ -43,10 +43,11 @@ cmake_install.cmake
 *.dylib
 *.so
 
-# Phase 0 experiment compiled binaries
+# Phase 0 experiment compiled binaries & local state
 experiments/phase0/exp1_feth_test
 experiments/phase0/exp2_rndis_probe
 experiments/phase0/exp3_scprefs_test
+experiments/phase0/.exp3_uuid
 
 # Local AI / Agent / MCP configuration
 .agents/
@@ -67,6 +68,8 @@ log/
 .env.local
 
 # Packaging, signing & local runtime artifacts
+dist/
+release/
 *.app/
 *.pkg
 *.dmg
