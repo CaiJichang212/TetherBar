@@ -7,6 +7,7 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <SystemConfiguration/SystemConfiguration.h>
 #include <errno.h>
+#include <grp.h>
 #include <launch.h>
 #include <membership.h>
 #include <stdlib.h>
@@ -16,6 +17,16 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+static gid_t resolve_admin_gid(void) {
+    struct group grp;
+    struct group *result = NULL;
+    char buf[1024];
+    if (getgrnam_r("admin", &grp, buf, sizeof(buf), &result) == 0 && result != NULL) {
+        return result->gr_gid;
+    }
+    return (gid_t)80;
+}
+
 static int is_user_in_admin_group(uid_t uid) {
     uuid_t user_uuid;
     uuid_t admin_uuid;
@@ -24,7 +35,7 @@ static int is_user_in_admin_group(uid_t uid) {
     if (mbr_uid_to_uuid(uid, user_uuid) != 0) {
         return 0;
     }
-    if (mbr_gid_to_uuid(80, admin_uuid) != 0) {
+    if (mbr_gid_to_uuid(resolve_admin_gid(), admin_uuid) != 0) {
         return 0;
     }
     if (mbr_check_membership(user_uuid, admin_uuid, &is_member) != 0) {

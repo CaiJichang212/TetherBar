@@ -66,32 +66,39 @@ int rndis_sysctls_save_and_enforce(rndis_fake_sysctls_t *out_orig) {
     }
     memset(out_orig, 0, sizeof(*out_orig));
 
-    if (read_sysctl_i32("net.link.fake.hwcsum", &out_orig->hwcsum) != 0 ||
-        read_sysctl_i32("net.link.fake.bsd_mode", &out_orig->bsd_mode) != 0 ||
-        read_sysctl_i32("net.link.fake.nxattach", &out_orig->nxattach) != 0 ||
-        read_sysctl_i32("net.link.fake.tso_support", &out_orig->tso_support) != 0 ||
-        read_sysctl_i32("net.link.fake.fcs", &out_orig->fcs) != 0 ||
-        read_sysctl_i32("net.link.fake.trailer_length", &out_orig->trailer_length) != 0) {
-        return RNDIS_ERR_SYSCTL;
-    }
-    out_orig->valid = 1;
-
     struct {
         const char *name;
         int32_t desired;
-        int32_t current;
+        int32_t *orig_slot;
+        uint32_t bit;
     } targets[6] = {
-        { "net.link.fake.hwcsum",         0, out_orig->hwcsum },
-        { "net.link.fake.bsd_mode",       1, out_orig->bsd_mode },
-        { "net.link.fake.nxattach",       0, out_orig->nxattach },
-        { "net.link.fake.tso_support",    0, out_orig->tso_support },
-        { "net.link.fake.fcs",            0, out_orig->fcs },
-        { "net.link.fake.trailer_length", 0, out_orig->trailer_length },
+        { "net.link.fake.hwcsum",         0, &out_orig->hwcsum,         RNDIS_SYSCTL_BIT_HWCSUM },
+        { "net.link.fake.bsd_mode",       1, &out_orig->bsd_mode,       RNDIS_SYSCTL_BIT_BSD_MODE },
+        { "net.link.fake.nxattach",       0, &out_orig->nxattach,       RNDIS_SYSCTL_BIT_NXATTACH },
+        { "net.link.fake.tso_support",    0, &out_orig->tso_support,    RNDIS_SYSCTL_BIT_TSO_SUPPORT },
+        { "net.link.fake.fcs",            0, &out_orig->fcs,            RNDIS_SYSCTL_BIT_FCS },
+        { "net.link.fake.trailer_length", 0, &out_orig->trailer_length, RNDIS_SYSCTL_BIT_TRAILER_LENGTH },
     };
 
     for (int i = 0; i < 6; i++) {
-        if (targets[i].current != targets[i].desired) {
-            if (write_sysctl_i32(targets[i].name, targets[i].desired) != 0) {
+        int rc = read_sysctl_i32(targets[i].name, targets[i].orig_slot);
+        if (rc == -ENOENT) {
+            continue;
+        }
+        if (rc != 0) {
+            return RNDIS_ERR_SYSCTL;
+        }
+        out_orig->present_mask |= targets[i].bit;
+    }
+    out_orig->valid = 1;
+
+    for (int i = 0; i < 6; i++) {
+        if ((out_orig->present_mask & targets[i].bit) == 0) {
+            continue;
+        }
+        if (*targets[i].orig_slot != targets[i].desired) {
+            int rc = write_sysctl_i32(targets[i].name, targets[i].desired);
+            if (rc != 0 && rc != -ENOENT) {
                 return RNDIS_ERR_SYSCTL;
             }
         }
@@ -124,13 +131,30 @@ int rndis_sysctls_restore_if_idle(const rndis_fake_sysctls_t *orig) {
         return RNDIS_OK;
     }
 
+    uint32_t mask = orig->present_mask != 0 ? orig->present_mask : RNDIS_SYSCTL_MASK_ALL;
+    struct {
+        const char *name;
+        int32_t value;
+        uint32_t bit;
+    } targets[6] = {
+        { "net.link.fake.hwcsum",         orig->hwcsum,         RNDIS_SYSCTL_BIT_HWCSUM },
+        { "net.link.fake.bsd_mode",       orig->bsd_mode,       RNDIS_SYSCTL_BIT_BSD_MODE },
+        { "net.link.fake.nxattach",       orig->nxattach,       RNDIS_SYSCTL_BIT_NXATTACH },
+        { "net.link.fake.tso_support",    orig->tso_support,    RNDIS_SYSCTL_BIT_TSO_SUPPORT },
+        { "net.link.fake.fcs",            orig->fcs,            RNDIS_SYSCTL_BIT_FCS },
+        { "net.link.fake.trailer_length", orig->trailer_length, RNDIS_SYSCTL_BIT_TRAILER_LENGTH },
+    };
+
     int rc = RNDIS_OK;
-    if (write_sysctl_i32("net.link.fake.hwcsum", orig->hwcsum) != 0) rc = RNDIS_ERR_SYSCTL;
-    if (write_sysctl_i32("net.link.fake.bsd_mode", orig->bsd_mode) != 0) rc = RNDIS_ERR_SYSCTL;
-    if (write_sysctl_i32("net.link.fake.nxattach", orig->nxattach) != 0) rc = RNDIS_ERR_SYSCTL;
-    if (write_sysctl_i32("net.link.fake.tso_support", orig->tso_support) != 0) rc = RNDIS_ERR_SYSCTL;
-    if (write_sysctl_i32("net.link.fake.fcs", orig->fcs) != 0) rc = RNDIS_ERR_SYSCTL;
-    if (write_sysctl_i32("net.link.fake.trailer_length", orig->trailer_length) != 0) rc = RNDIS_ERR_SYSCTL;
+    for (int i = 0; i < 6; i++) {
+        if ((mask & targets[i].bit) == 0) {
+            continue;
+        }
+        int wrc = write_sysctl_i32(targets[i].name, targets[i].value);
+        if (wrc != 0 && wrc != -ENOENT) {
+            rc = RNDIS_ERR_SYSCTL;
+        }
+    }
     return rc;
 }
 
@@ -299,7 +323,7 @@ int rndis_feth_create_pair(
     }
 
     int peer_rc = if_set_peer_ioctl(sock, host_name, bpf_name);
-    if (peer_rc == -EINVAL) {
+    if (peer_rc != 0 && peer_rc != -EPERM && peer_rc != -EACCES) {
         peer_rc = if_set_peer_ifconfig_fallback(host_name, bpf_name);
     }
     if (peer_rc != 0) {

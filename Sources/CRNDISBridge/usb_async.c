@@ -19,6 +19,42 @@ int rndis_usb_is_adb(uint8_t cls, uint8_t sub, uint8_t proto) {
     return (cls == 0xFF && sub == 0x42 && proto == 0x01);
 }
 
+static int is_mtp_or_ptp(uint8_t cls, uint8_t sub, uint8_t proto) {
+    return (cls == 0x06 && sub == 0x01 && proto == 0x01);
+}
+
+int rndis_usb_is_excluded_dock_vid(uint16_t vid) {
+    switch (vid) {
+    case 0x05AC: /* Apple (iPhone/iPad/Studio Display/USB Ethernet) */
+    case 0x0BDA: /* Realtek */
+    case 0x0B95: /* ASIX */
+    case 0x0424: /* SMSC / Microchip */
+    case 0x8086: /* Intel */
+    case 0x0A5C: /* Broadcom */
+    case 0x17E9: /* DisplayLink */
+    case 0x2ECA: /* Aquantia / Marvell */
+    case 0x050D: /* Belkin */
+    case 0x2357: /* TP-Link */
+    case 0x2188: /* CalDigit */
+    case 0x2230: /* Plugable */
+    case 0x14B0: /* StarTech */
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+int rndis_usb_should_exclude_ncm_ecm(uint16_t vid, int has_android_companion) {
+    /* Always exclude Apple devices (iPhone/iPad expose PTP 06/01/01 alongside USB Ethernet). */
+    if (vid == 0x05AC) {
+        return 1;
+    }
+    if (has_android_companion) {
+        return 0;
+    }
+    return rndis_usb_is_excluded_dock_vid(vid);
+}
+
 static int is_cdc_data(uint8_t cls, uint8_t sub, uint8_t proto) {
     return (cls == 0x0A && sub == 0x00 && proto == 0x00);
 }
@@ -155,6 +191,23 @@ static int inspect_device(
 
     int found_rndis = 0;
     int found_ncm_ecm = 0;
+    int has_adb = 0;
+    int has_mtp = 0;
+
+    for (uint8_t i = 0; i < cfg->bNumInterfaces; i++) {
+        const struct libusb_interface *intf = &cfg->interface[i];
+        for (int a = 0; a < intf->num_altsetting; a++) {
+            const struct libusb_interface_descriptor *id = &intf->altsetting[a];
+            if (rndis_usb_is_adb(id->bInterfaceClass, id->bInterfaceSubClass, id->bInterfaceProtocol)) {
+                has_adb = 1;
+            }
+            if (is_mtp_or_ptp(id->bInterfaceClass, id->bInterfaceSubClass, id->bInterfaceProtocol)) {
+                has_mtp = 1;
+            }
+        }
+    }
+    int has_android_companion = (has_adb || has_mtp);
+    int exclude_ncm_ecm = rndis_usb_should_exclude_ncm_ecm(desc->idVendor, has_android_companion);
 
     /* Primary: libusb 1.0.29 native IAD API */
     struct libusb_interface_association_descriptor_array *iad_arr = NULL;
@@ -162,12 +215,15 @@ static int inspect_device(
         for (int i = 0; i < iad_arr->length; i++) {
             const struct libusb_interface_association_descriptor *iad = &iad_arr->iad[i];
             if (rndis_usb_is_adb(iad->bFunctionClass, iad->bFunctionSubClass, iad->bFunctionProtocol)) {
+                has_adb = 1;
                 continue;
             }
             if (rndis_usb_is_cdc_ncm_or_ecm(iad->bFunctionClass, iad->bFunctionSubClass, iad->bFunctionProtocol)) {
-                found_ncm_ecm = 1;
-                out_cand->ctrl_interface = (int32_t)iad->bFirstInterface;
-                out_cand->is_native_ncm_ecm = 1;
+                if (!exclude_ncm_ecm) {
+                    found_ncm_ecm = 1;
+                    out_cand->ctrl_interface = (int32_t)iad->bFirstInterface;
+                    out_cand->is_native_ncm_ecm = 1;
+                }
                 continue;
             }
             if (rndis_usb_is_rndis_ctrl_class(iad->bFunctionClass, iad->bFunctionSubClass, iad->bFunctionProtocol) &&
@@ -228,9 +284,11 @@ static int inspect_device(
                 continue;
             }
             if (rndis_usb_is_cdc_ncm_or_ecm(id0->bInterfaceClass, id0->bInterfaceSubClass, id0->bInterfaceProtocol)) {
-                found_ncm_ecm = 1;
-                out_cand->ctrl_interface = (int32_t)id0->bInterfaceNumber;
-                out_cand->is_native_ncm_ecm = 1;
+                if (!exclude_ncm_ecm) {
+                    found_ncm_ecm = 1;
+                    out_cand->ctrl_interface = (int32_t)id0->bInterfaceNumber;
+                    out_cand->is_native_ncm_ecm = 1;
+                }
                 continue;
             }
             if (rndis_usb_is_rndis_ctrl_class(id0->bInterfaceClass, id0->bInterfaceSubClass, id0->bInterfaceProtocol)) {
@@ -269,7 +327,13 @@ static int inspect_device(
     libusb_free_config_descriptor(cfg);
 
     if (!found_rndis && !found_ncm_ecm) {
-        return 0;
+        if (!has_adb) {
+            return 0;
+        }
+        /* Emit ADB-only Android candidate so HelperCoordinator can trigger/guide USB tethering. */
+        out_cand->ctrl_interface = -1;
+        out_cand->data_interface = -1;
+        out_cand->is_native_ncm_ecm = 0;
     }
 
     /* Best-effort read-only string descriptors & kernel driver check (never claim interfaces) */
@@ -392,7 +456,7 @@ int rndis_usb_open_and_claim(
         }
 
         if (inspect_device(devs[i], &desc, &resolved)) {
-            if (resolved.is_native_ncm_ecm) {
+            if (resolved.is_native_ncm_ecm || resolved.ctrl_interface < 0 || resolved.data_interface < 0) {
                 continue;
             }
             matched = devs[i];

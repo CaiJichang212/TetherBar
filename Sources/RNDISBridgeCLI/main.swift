@@ -41,7 +41,14 @@ private func runScan() -> Int32 {
         let c = list[i]
         let product = cString(c.product)
         let serial = cString(c.serial)
-        let mode = c.is_native_ncm_ecm != 0 ? "CDC-NCM/ECM" : "RNDIS"
+        let mode: String
+        if c.is_native_ncm_ecm != 0 {
+            mode = "CDC-NCM/ECM"
+        } else if c.ctrl_interface >= 0 {
+            mode = "RNDIS"
+        } else {
+            mode = "ADB-only"
+        }
         let drv = c.kernel_driver_active != 0 ? "kernel-driver-active" : "unclaimed"
         let line = String(
             format: "  [%d] %@ VID=0x%04x PID=0x%04x loc=0x%08x bus=%u addr=%u ctrl=%d data=%d alt=%d intr=0x%02x in=0x%02x out=0x%02x mps=%u (%@) product=%@ serial=%@",
@@ -66,7 +73,7 @@ private func runBridge() -> Int32 {
         return 1
     }
 
-    guard let target = list.prefix(count).first(where: { $0.is_native_ncm_ecm == 0 }) else {
+    guard let target = list.prefix(count).first(where: { $0.is_native_ncm_ecm == 0 && $0.ctrl_interface >= 0 }) else {
         fputs("No RNDIS candidate found.\n", stderr)
         return 1
     }

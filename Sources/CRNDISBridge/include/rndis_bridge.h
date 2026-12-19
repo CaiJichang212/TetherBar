@@ -40,6 +40,14 @@ typedef struct rndis_usb_candidate {
     char product[128];
 } rndis_usb_candidate_t;
 
+#define RNDIS_SYSCTL_BIT_HWCSUM         (1u << 0)
+#define RNDIS_SYSCTL_BIT_BSD_MODE       (1u << 1)
+#define RNDIS_SYSCTL_BIT_NXATTACH       (1u << 2)
+#define RNDIS_SYSCTL_BIT_TSO_SUPPORT    (1u << 3)
+#define RNDIS_SYSCTL_BIT_FCS            (1u << 4)
+#define RNDIS_SYSCTL_BIT_TRAILER_LENGTH (1u << 5)
+#define RNDIS_SYSCTL_MASK_ALL           0x3Fu
+
 typedef struct rndis_fake_sysctls {
     int32_t hwcsum;
     int32_t bsd_mode;
@@ -48,6 +56,7 @@ typedef struct rndis_fake_sysctls {
     int32_t fcs;
     int32_t trailer_length;
     int32_t valid;
+    uint32_t present_mask;
 } rndis_fake_sysctls_t;
 
 typedef struct rndis_bridge_info {
@@ -99,6 +108,19 @@ int rndis_sysctls_restore_if_idle(const rndis_fake_sysctls_t *orig);
 int verify_peer_credentials(int client_fd, uint32_t *out_uid);
 
 int ipc_activate_launchd_socket(const char *socket_name, int *out_fd);
+
+int rndis_lookup_utun_owner(
+    const char *utun_if,
+    int32_t *out_pid,
+    char *out_proc_name,
+    size_t proc_name_cap,
+    char *out_exec_path,
+    size_t exec_path_cap
+);
+
+int rndis_usb_is_excluded_dock_vid(uint16_t vid);
+
+int rndis_usb_should_exclude_ncm_ecm(uint16_t vid, int has_android_companion);
 
 size_t rndis_unpack_packets(
     const uint8_t *buf,
