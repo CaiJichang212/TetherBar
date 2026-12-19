@@ -1,9 +1,50 @@
 // swift-tools-version: 6.1
+import Foundation
 import PackageDescription
+
+private func resolveLibUSBPaths() -> (includeDir: String, staticLib: String) {
+    let fm = FileManager.default
+    let env = ProcessInfo.processInfo.environment
+
+    var candidatePrefixes: [String] = []
+    if let explicit = env["LIBUSB_PREFIX"], !explicit.isEmpty {
+        candidatePrefixes.append(explicit)
+    }
+    if let brewPrefix = env["HOMEBREW_PREFIX"], !brewPrefix.isEmpty {
+        candidatePrefixes.append(brewPrefix)
+        candidatePrefixes.append("\(brewPrefix)/opt/libusb")
+    }
+    candidatePrefixes.append(contentsOf: [
+        "/opt/homebrew",
+        "/opt/homebrew/opt/libusb",
+        "/usr/local",
+        "/usr/local/opt/libusb",
+        "/opt/local",
+    ])
+
+    for prefix in candidatePrefixes {
+        let trimmed = prefix.hasSuffix("/") ? String(prefix.dropLast()) : prefix
+        let includeDir = "\(trimmed)/include/libusb-1.0"
+        let headerFile = "\(includeDir)/libusb.h"
+        let staticLib = "\(trimmed)/lib/libusb-1.0.a"
+        if fm.fileExists(atPath: headerFile) && fm.fileExists(atPath: staticLib) {
+            return (includeDir: includeDir, staticLib: staticLib)
+        }
+    }
+
+    let fallbackPrefix = env["LIBUSB_PREFIX"] ?? env["HOMEBREW_PREFIX"] ?? "/opt/homebrew"
+    let trimmedFallback = fallbackPrefix.hasSuffix("/") ? String(fallbackPrefix.dropLast()) : fallbackPrefix
+    return (
+        includeDir: "\(trimmedFallback)/include/libusb-1.0",
+        staticLib: "\(trimmedFallback)/lib/libusb-1.0.a"
+    )
+}
+
+let libUSBPaths = resolveLibUSBPaths()
 
 let staticLibUSBLinkerSettings: [LinkerSetting] = [
     .unsafeFlags([
-        "/opt/homebrew/lib/libusb-1.0.a",
+        libUSBPaths.staticLib,
         "-framework", "IOKit",
         "-framework", "CoreFoundation",
         "-framework", "SystemConfiguration",
@@ -28,7 +69,7 @@ let package = Package(
             path: "Sources/CRNDISBridge",
             publicHeadersPath: "include",
             cSettings: [
-                .unsafeFlags(["-I/opt/homebrew/include/libusb-1.0"]),
+                .unsafeFlags(["-I\(libUSBPaths.includeDir)"]),
                 .define("_DARWIN_C_SOURCE"),
             ]
         ),

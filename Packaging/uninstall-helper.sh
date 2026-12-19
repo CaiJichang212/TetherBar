@@ -12,6 +12,8 @@ INSTALL_PLIST="/Library/LaunchDaemons/com.androidusbmac.helper.plist"
 SOCKET_PATH="/var/run/android-usb-mac.sock"
 STATE_DIR="/var/db/android-usb-mac"
 STATE_FILE="${STATE_DIR}/state.json"
+OUT_LOG="/var/log/com.androidusbmac.helper.out.log"
+ERR_LOG="/var/log/com.androidusbmac.helper.err.log"
 PF_ANCHOR="com.apple/com.androidusbmac"
 
 echo "==> Stopping launchd daemon ${LABEL}"
@@ -26,27 +28,19 @@ echo "==> Cleaning up pf sub-anchor ${PF_ANCHOR}"
 pfctl -a "${PF_ANCHOR}" -F all 2>/dev/null || true
 
 if [[ -f "${STATE_FILE}" ]]; then
-    pf_token="$(/usr/bin/python3 -c '
-import json, sys
-try:
-    with open(sys.argv[1], "r", encoding="utf-8") as f:
-        data = json.load(f)
-    token = data.get("pfToken")
-    if isinstance(token, str) and token.strip():
-        print(token.strip())
-except Exception:
-    pass
-' "${STATE_FILE}" 2>/dev/null || true)"
+    pf_token="$(/usr/bin/plutil -extract pfToken raw -o - "${STATE_FILE}" 2>/dev/null || true)"
+    pf_token="$(printf '%s' "${pf_token}" | tr -d '\r\n' | xargs 2>/dev/null || true)"
     if [[ -n "${pf_token}" ]]; then
         echo "==> Releasing pf enable reference token"
         pfctl -X "${pf_token}" 2>/dev/null || true
     fi
 fi
 
-echo "==> Removing installed files and state directory"
+echo "==> Removing installed files, logs, and state directory"
 rm -f "${INSTALL_PLIST}"
 rm -f "${INSTALL_BIN}"
 rm -f "${SOCKET_PATH}"
+rm -f "${OUT_LOG}" "${ERR_LOG}"
 rm -rf "${STATE_DIR}"
 
 echo "==> Uninstall complete"
