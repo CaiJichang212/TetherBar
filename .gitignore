@@ -51,8 +51,12 @@ experiments/phase0/.exp3_uuid
 
 # Local AI / Agent / MCP configuration
 .agents/
-.mcp.json
+.claude/
+.codex/
+.cursor/
+.gemini/
 .gemini-task/
+.mcp.json
 
 # Editor & IDE
 .vscode/
