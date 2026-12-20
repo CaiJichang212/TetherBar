@@ -13,7 +13,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/CaiJichang212/TetherBar/releases/latest"><img src="https://img.shields.io/badge/Download-v1.4-blue?style=flat-square" alt="Download v1.4" /></a>
+    <a href="https://github.com/CaiJichang212/TetherBar/releases/latest"><img src="https://img.shields.io/badge/Download-v1.4.1-blue?style=flat-square" alt="Download v1.4.1" /></a>
     <img src="https://img.shields.io/badge/macOS-15%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 15+" />
     <a href="./LICENSE"><img src="https://img.shields.io/badge/Open%20Source-MIT-green?style=flat-square" alt="MIT License" /></a>
     <a href="https://github.com/CaiJichang212/TetherBar/stargazers"><img src="https://img.shields.io/github/stars/CaiJichang212/TetherBar?style=flat-square&logo=github" alt="GitHub Stars" /></a>
@@ -70,7 +70,7 @@ macOS doesn't support Android USB tethering out of the box—plugging in your ph
 
 ### Download the Installer (Recommended)
 
-Grab the latest `.dmg` for your Mac from **[GitHub Releases (v1.4)](https://github.com/CaiJichang212/TetherBar/releases/latest)**.
+Grab the latest `.dmg` for your Mac from **[GitHub Releases (v1.4.1)](https://github.com/CaiJichang212/TetherBar/releases/latest)**.
 
 ### Up and Running in 3 Steps
 

@@ -13,7 +13,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/CaiJichang212/TetherBar/releases/latest"><img src="https://img.shields.io/badge/下载最新版-v1.4-blue?style=flat-square" alt="Download v1.4" /></a>
+    <a href="https://github.com/CaiJichang212/TetherBar/releases/latest"><img src="https://img.shields.io/badge/下载最新版-v1.4.1-blue?style=flat-square" alt="Download v1.4.1" /></a>
     <img src="https://img.shields.io/badge/支持系统-macOS%2015%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 15+" />
     <a href="./LICENSE"><img src="https://img.shields.io/badge/开源免费-MIT-green?style=flat-square" alt="MIT License" /></a>
     <a href="https://github.com/CaiJichang212/TetherBar/stargazers"><img src="https://img.shields.io/github/stars/CaiJichang212/TetherBar?style=flat-square&logo=github" alt="GitHub Stars" /></a>
@@ -70,7 +70,7 @@ Mac 原生不支持安卓手机的 USB 网络共享（插上数据线没反应�
 
 ### 方式一：直接下载安装包（推荐）
 
-前往 **[GitHub Releases 下载 v1.4](https://github.com/CaiJichang212/TetherBar/releases/latest)**，下载适合你 Mac 的 `.dmg` 安装包。
+前往 **[GitHub Releases 下载 v1.4.1](https://github.com/CaiJichang212/TetherBar/releases/latest)**，下载适合你 Mac 的 `.dmg` 安装包。
 
 ### 3 步开始使用
 
