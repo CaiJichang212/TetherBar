@@ -13,7 +13,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/CaiJichang212/TetherBar/releases"><img src="https://img.shields.io/badge/Version-v1.3-blue?style=flat-square" alt="Version" /></a>
+    <a href="https://github.com/CaiJichang212/TetherBar/releases"><img src="https://img.shields.io/badge/Version-v1.4-blue?style=flat-square" alt="Version" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License" /></a>
     <a href="https://github.com/CaiJichang212/TetherBar/actions/workflows/ci.yml"><img src="https://github.com/CaiJichang212/TetherBar/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <img src="https://img.shields.io/badge/macOS-15.0%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 15.0+" />
@@ -186,6 +186,7 @@ TetherBar/
 
 | 版本 | 核心里程碑 |
 | :--- | :--- |
+| **`v1.4`** | 品牌正式升级为 **TetherBar**：全量迁移包名、Bundle ID（`com.tetherbar.app`）、Helper（`com.tetherbar.helper`）、Socket（`/var/run/tetherbar.sock`）、`pf` 子锚点（`com.apple/com.tetherbar`）及打包脚本；修复 `HelperDaemon --cleanup-only` 在 Swift 6 `@MainActor` 下与 `DispatchSemaphore.wait()` 死锁的问题 |
 | **`v1.3`** | 重构设置窗口自适应布局（`SettingsFittingFormLayout`），消除切页与折叠时的高度抖动；拆分 ADB 配置行与流量统计子视图，新增原生文件选择器支持挑选自定义 `adb` 路径，并优化实时数字等宽显示、诊断按钮可用态与无动画状态消息刷新 |
 | **`v1.2`** | 重构精简菜单栏弹窗并拆分三标签设置窗口（通用 / 连接详情 / 高级）；优化暂停与未连接状态显示、诊断横幅与告警去重、状态提示按标签页隔离，并细分 ADB 自动开启失败指引 |
 | **`v1.0.2`** | 新增面向个人用户的通俗版双语 README 与实机运行截图，保留开发者专业版文档（`README_DEV.md` / `README_DEV_EN.md`） |
