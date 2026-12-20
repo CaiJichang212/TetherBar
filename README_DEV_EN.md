@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="./Packaging/AppIcon.png" width="96" height="96" alt="Android-USB-Mac Icon" />
-  <h1>Android-USB-Mac (Developer Edition)</h1>
+  <img src="./Packaging/AppIcon.png" width="96" height="96" alt="TetherBar Icon" />
+  <h1>TetherBar (Developer Edition)</h1>
   <p>
     <strong>Pure user-space macOS menu bar app for Android USB tethering (RNDIS &amp; CDC-NCM) — zero kext, zero SIP changes, clean TUN VPN coexistence.</strong>
   </p>
@@ -13,13 +13,13 @@
   </p>
 
   <p>
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/releases"><img src="https://img.shields.io/badge/Version-v1.3-blue?style=flat-square" alt="Version" /></a>
+    <a href="https://github.com/CaiJichang212/TetherBar/releases"><img src="https://img.shields.io/badge/Version-v1.3-blue?style=flat-square" alt="Version" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License" /></a>
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/actions/workflows/ci.yml"><img src="https://github.com/CaiJichang212/Android-USB-Mac/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://github.com/CaiJichang212/TetherBar/actions/workflows/ci.yml"><img src="https://github.com/CaiJichang212/TetherBar/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <img src="https://img.shields.io/badge/macOS-15.0%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 15.0+" />
     <img src="https://img.shields.io/badge/Swift-6.1%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6.1+" />
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/stargazers"><img src="https://img.shields.io/github/stars/CaiJichang212/Android-USB-Mac?style=flat-square&logo=github" alt="GitHub Stars" /></a>
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/network/members"><img src="https://img.shields.io/github/forks/CaiJichang212/Android-USB-Mac?style=flat-square&logo=git" alt="GitHub Forks" /></a>
+    <a href="https://github.com/CaiJichang212/TetherBar/stargazers"><img src="https://img.shields.io/github/stars/CaiJichang212/TetherBar?style=flat-square&logo=github" alt="GitHub Stars" /></a>
+    <a href="https://github.com/CaiJichang212/TetherBar/network/members"><img src="https://img.shields.io/github/forks/CaiJichang212/TetherBar?style=flat-square&logo=git" alt="GitHub Forks" /></a>
   </p>
 
   <p>
@@ -45,7 +45,7 @@
 - **Pure User-Space, Zero Kernel Intrusion**: No `.kext` kernel extensions, no SIP weakening, no lowered boot security, and no DriverKit commercial entitlements required.
 - **Dual-Protocol Support (RNDIS + CDC-NCM)**: Bridges Android USB RNDIS through statically linked `libusb-1.0.a` + macOS `feth` / `/dev/bpf*` virtual Ethernet pairs, and natively manages `AppleUSBNCM` (`CDC-NCM`) interfaces while excluding Apple devices and USB-C Ethernet docks/hubs.
 - **Standard L2 Ethernet Service**: Writes the complete `SCPreferences` triad (including `__LINK__`) at `ServiceOrder[0]`, keeping built-in Wi-Fi and other physical Ethernet interfaces completely untouched.
-- **Generic VPN / Proxy TUN Coexistence**: Dynamically detects active `utun` interfaces (split-route or default-route) and attributes the owning app/service; confines private-DNS bypass protection and optional IPv6 leak rules to the `com.apple/com.androidusbmac` `pf` sub-anchor without ever calling `pfctl -d`.
+- **Generic VPN / Proxy TUN Coexistence**: Dynamically detects active `utun` interfaces (split-route or default-route) and attributes the owning app/service; confines private-DNS bypass protection and optional IPv6 leak rules to the `com.apple/com.tetherbar` `pf` sub-anchor without ever calling `pfctl -d`.
 - **Flexible DNS Presets**: Locale-aware default public DNS (**Global** `1.1.1.1 / 8.8.8.8`, **China** `223.5.5.5 / 119.29.29.29`), **Device DHCP**, or **Custom IPv4 DNS**.
 - **Optional ADB Auto-Trigger**: Reuses `~/.android/adbkey` in user space to attempt enabling USB tethering with a cooldown guard, falling back gracefully to manual toggle prompts when restricted by the phone OS.
 - **Atomic Cleanup & Self-Healing**: Persists state in root-only `state.json` to automatically clean up virtual interfaces, `SCPreferences` services, and `pf` rules across unplug, sleep/wake, or crash recovery.
@@ -60,7 +60,7 @@ flowchart LR
     Phone["Android Phone\nUSB RNDIS / CDC-NCM"] --> Bridge["CRNDISBridge (C17)\nstatic libusb-1.0.a"]
     Bridge -->|"feth / BPF"| NetCfg["HelperDaemon (root)\nSCPreferences + pf anchor"]
     NetCfg -->|"ServiceOrder[0]"| OS["macOS Network Stack\nDirect / Any TUN VPN"]
-    App["AndroidUSBMacApp\nSwiftUI MenuBar"] <-->|"UNIX IPC\nLOCAL_PEERCRED"| NetCfg
+    App["TetherBarApp\nSwiftUI MenuBar"] <-->|"UNIX IPC\nLOCAL_PEERCRED"| NetCfg
 ```
 
 ---
@@ -68,7 +68,7 @@ flowchart LR
 <a id="benchmarks"></a>
 ## ⚡ Comparison
 
-| Dimension | Legacy Driver / Tunnel Approach | Android-USB-Mac |
+| Dimension | Legacy Driver / Tunnel Approach | TetherBar |
 | :--- | :--- | :--- |
 | **Kernel & SIP** | Deprecated `.kext` often requiring SIP or boot-security downgrades | Pure user-space; zero `.kext`, zero SIP changes, zero DriverKit certs |
 | **Existing NICs** | Often requires disabling Wi-Fi or rewriting physical routes | Zero changes to built-in Wi-Fi (`en0`/`en1`) or physical Ethernet |
@@ -97,7 +97,7 @@ brew install libusb
 # Optional: run unit tests
 swift test
 
-# Build release binaries and bundle /Applications/AndroidUSBMac.app
+# Build release binaries and bundle /Applications/TetherBar.app
 Packaging/bundle-app.sh
 ```
 
@@ -110,14 +110,14 @@ sudo Packaging/install-helper.sh
 ### 4. Launch
 
 ```bash
-open /Applications/AndroidUSBMac.app
+open /Applications/TetherBar.app
 ```
 
 Connect your Android device over USB and enable **USB tethering** on the phone. The menu bar app will automatically establish the link and show status, IPv4, primary route, and any active VPN/proxy TUN interface.
 
 > **Custom Signing & Uninstall**:
 > Sign with a Developer ID certificate via `SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" Packaging/bundle-app.sh --arch universal --version 1.0`.
-> To uninstall cleanly, run `sudo Packaging/uninstall-helper.sh && rm -rf /Applications/AndroidUSBMac.app`.
+> To uninstall cleanly, run `sudo Packaging/uninstall-helper.sh && rm -rf /Applications/TetherBar.app`.
 
 ---
 
@@ -138,10 +138,10 @@ When using a TUN-based VPN/proxy on macOS, private RFC 1918 DNS addresses issued
 <a id="security"></a>
 ## 🔒 Security & Privilege Model
 
-- **Strict Process Separation**: Unprivileged menu bar app (`AndroidUSBMacApp`) is isolated from the root `launchd` daemon (`HelperDaemon`).
+- **Strict Process Separation**: Unprivileged menu bar app (`TetherBarApp`) is isolated from the root `launchd` daemon (`HelperDaemon`).
 - **Static-Link Gate**: `HelperDaemon` is verified via `otool -L` during bundling, installation, and CI to link only `/usr/lib/*` and `/System/Library/*`.
 - **IPC Peer Authentication**: `peer_auth.c` validates every caller with `SOL_LOCAL` + `LOCAL_PEERCRED`, active console user, and `admin` group checks.
-- **Scoped Firewall Boundary**: Only touches the `com.apple/com.androidusbmac` `pf` sub-anchor with reference-counted token rollback — never calls `pfctl -d`.
+- **Scoped Firewall Boundary**: Only touches the `com.apple/com.tetherbar` `pf` sub-anchor with reference-counted token rollback — never calls `pfctl -d`.
 
 See [SECURITY.md](./SECURITY.md) for the full privilege boundary, hardening controls, and vulnerability reporting instructions.
 
@@ -156,18 +156,18 @@ See [SECURITY.md](./SECURITY.md) for the full privilege boundary, hardening cont
 | Script | Flags / Purpose |
 | :--- | :--- |
 | `Packaging/bundle-app.sh` | `--arch host\|arm64\|x86_64\|universal` `--output <dir>` `--version <ver>` — Build & bundle `.app` |
-| `Packaging/install-helper.sh` | `[--helper <path>]` — Install & start `com.androidusbmac.helper` |
+| `Packaging/install-helper.sh` | `[--helper <path>]` — Install & start `com.tetherbar.helper` |
 | `Packaging/uninstall-helper.sh` | Stop daemon, run `--cleanup-only`, flush `pf` sub-anchor & remove installed files |
 
 ```text
-Android-USB-Mac/
+TetherBar/
 ├── Package.swift               # SwiftPM manifest (Swift 6.1, macOS 15+, C17, dynamic libusb prefix)
 ├── Sources/
 │   ├── CRNDISBridge/           # C17 static library: RNDIS, async libusb, feth/BPF, peer_auth, TUN owner
 │   ├── SharedIPC/              # Length-prefixed JSON IPC models & config (Codable, Sendable, Equatable)
 │   ├── HelperDaemonCore/       # Privileged daemon logic (Swift 6.1 actor, SCPreferences, pf, probes)
 │   ├── HelperDaemon/           # launchd @main entrypoint
-│   ├── AndroidUSBMacApp/       # SwiftUI MenuBarExtra app & optional ADB trigger
+│   ├── TetherBarApp/           # SwiftUI MenuBarExtra app & optional ADB trigger
 │   └── RNDISBridgeCLI/         # Standalone CLI PoC for data-plane testing
 ├── Tests/                      # Unit tests (CRNDISBridgeTests, SharedIPCTests, HelperDaemonTests)
 ├── Packaging/                  # Info.plist, launchd plist, bundle/install/uninstall scripts
@@ -202,13 +202,13 @@ Run tests and release builds locally:
 
 ```bash
 swift test
-swift build -c release --product AndroidUSBMacApp
+swift build -c release --product TetherBarApp
 swift build -c release --product HelperDaemon
 ```
 
 If this project helps you, consider leaving a **Star ⭐** to support ongoing development!
 
-[![Star History Chart](https://api.star-history.com/svg?repos=CaiJichang212/Android-USB-Mac&type=Date)](https://star-history.com/#CaiJichang212/Android-USB-Mac&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=CaiJichang212/TetherBar&type=Date)](https://star-history.com/#CaiJichang212/TetherBar&Date)
 
 ---
 

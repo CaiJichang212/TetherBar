@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="./Packaging/AppIcon.png" width="96" height="96" alt="Android-USB-Mac Icon" />
-  <h1>Android-USB-Mac（开发者 / 专业版）</h1>
+  <img src="./Packaging/AppIcon.png" width="96" height="96" alt="TetherBar Icon" />
+  <h1>TetherBar（开发者 / 专业版）</h1>
   <p>
     <strong>纯用户态 macOS 菜单栏 USB 网络共享工具 · 免 kext、免关 SIP、零冲突兼容任意 TUN 代理与 VPN</strong>
   </p>
@@ -13,13 +13,13 @@
   </p>
 
   <p>
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/releases"><img src="https://img.shields.io/badge/Version-v1.3-blue?style=flat-square" alt="Version" /></a>
+    <a href="https://github.com/CaiJichang212/TetherBar/releases"><img src="https://img.shields.io/badge/Version-v1.3-blue?style=flat-square" alt="Version" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License" /></a>
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/actions/workflows/ci.yml"><img src="https://github.com/CaiJichang212/Android-USB-Mac/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://github.com/CaiJichang212/TetherBar/actions/workflows/ci.yml"><img src="https://github.com/CaiJichang212/TetherBar/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <img src="https://img.shields.io/badge/macOS-15.0%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 15.0+" />
     <img src="https://img.shields.io/badge/Swift-6.1%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6.1+" />
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/stargazers"><img src="https://img.shields.io/github/stars/CaiJichang212/Android-USB-Mac?style=flat-square&logo=github" alt="GitHub Stars" /></a>
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/network/members"><img src="https://img.shields.io/github/forks/CaiJichang212/Android-USB-Mac?style=flat-square&logo=git" alt="GitHub Forks" /></a>
+    <a href="https://github.com/CaiJichang212/TetherBar/stargazers"><img src="https://img.shields.io/github/stars/CaiJichang212/TetherBar?style=flat-square&logo=github" alt="GitHub Stars" /></a>
+    <a href="https://github.com/CaiJichang212/TetherBar/network/members"><img src="https://img.shields.io/github/forks/CaiJichang212/TetherBar?style=flat-square&logo=git" alt="GitHub Forks" /></a>
   </p>
 
   <p>
@@ -45,7 +45,7 @@
 - **纯用户态，零内核入侵**：无需 `.kext` 内核扩展、无需关闭 SIP、无需降低启动安全策略，也无需申请商业 DriverKit 授权。
 - **双协议支持（RNDIS + CDC-NCM）**：Android USB RNDIS 经静态 `libusb-1.0.a` + macOS `feth` / `/dev/bpf*` 虚拟以太网对桥接；原生 `AppleUSBNCM`（CDC-NCM）直接纳管，同时自动排除 Apple 设备与 USB-C 网卡扩展坞。
 - **标准 L2 以太网服务**：通过 `SCPreferences` 写全三元组（含 `__LINK__`）注册为 `ServiceOrder[0]` 标准以太网服务，绝不关闭、重置或改写内置 Wi-Fi 与其他物理网卡。
-- **通用 VPN / TUN 零冲突共存**：动态识别活跃 `utun` 接口（分流或默认路由）并自动归属所属应用/服务；仅使用作用域受限的 `pf` 子锚点 `com.apple/com.androidusbmac` 防私网 DNS 旁路与可选 IPv6 泄漏，绝不调用 `pfctl -d`。
+- **通用 VPN / TUN 零冲突共存**：动态识别活跃 `utun` 接口（分流或默认路由）并自动归属所属应用/服务；仅使用作用域受限的 `pf` 子锚点 `com.apple/com.tetherbar` 防私网 DNS 旁路与可选 IPv6 泄漏，绝不调用 `pfctl -d`。
 - **灵活 DNS 预设**：内置区域感知默认公网 DNS（**Global** `1.1.1.1 / 8.8.8.8`、**China** `223.5.5.5 / 119.29.29.29`）、**Device DHCP** 与 **Custom IPv4** 四种模式。
 - **可选 ADB 自动触发**：复用用户现有的 `~/.android/adbkey` 在用户态尝试自动开启手机 USB 网络共享，带冷却保护；若系统限制则优雅回退至手动开启提示。
 - **原子清理与快照自愈**：基于根用户专属 `state.json` 在拔线、休眠唤醒或守护进程异常重启后自动清理虚拟网卡、`SCPreferences` 服务与 `pf` 规则。
@@ -60,7 +60,7 @@ flowchart LR
     Phone["Android Phone\nUSB RNDIS / CDC-NCM"] --> Bridge["CRNDISBridge (C17)\nstatic libusb-1.0.a"]
     Bridge -->|"feth / BPF"| NetCfg["HelperDaemon (root)\nSCPreferences + pf anchor"]
     NetCfg -->|"ServiceOrder[0]"| OS["macOS Network Stack\nDirect / Any TUN VPN"]
-    App["AndroidUSBMacApp\nSwiftUI MenuBar"] <-->|"UNIX IPC\nLOCAL_PEERCRED"| NetCfg
+    App["TetherBarApp\nSwiftUI MenuBar"] <-->|"UNIX IPC\nLOCAL_PEERCRED"| NetCfg
 ```
 
 ---
@@ -68,7 +68,7 @@ flowchart LR
 <a id="benchmarks"></a>
 ## ⚡ 方案对比
 
-| 维度 | 传统驱动 / 隧道方案 | Android-USB-Mac |
+| 维度 | 传统驱动 / 隧道方案 | TetherBar |
 | :--- | :--- | :--- |
 | **内核与安全性** | 依赖已废弃 `.kext`，常需关闭 SIP 或降级启动安全 | 纯用户态实现，免 `.kext`、免关 SIP、免商业 DriverKit |
 | **现有物理网卡** | 常需手动关闭 Wi-Fi 或修改物理网卡路由 | 零修改内置 Wi-Fi（`en0`/`en1`）及其他有线网卡 |
@@ -97,7 +97,7 @@ brew install libusb
 # 可选：运行单元测试
 swift test
 
-# 编译 Release 并打包到 /Applications/AndroidUSBMac.app
+# 编译 Release 并打包到 /Applications/TetherBar.app
 Packaging/bundle-app.sh
 ```
 
@@ -110,14 +110,14 @@ sudo Packaging/install-helper.sh
 ### 4. 启动使用
 
 ```bash
-open /Applications/AndroidUSBMac.app
+open /Applications/TetherBar.app
 ```
 
 用数据线连接 Android 手机并开启 **USB 网络共享**，菜单栏将自动建立连接并展示 IPv4、主路由及活跃 TUN 接口状态。
 
 > **自定义签名与卸载**：
 > 使用开发者证书签名可执行 `SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" Packaging/bundle-app.sh --arch universal --version 1.0`。
-> 完整卸载请运行 `sudo Packaging/uninstall-helper.sh && rm -rf /Applications/AndroidUSBMac.app`。
+> 完整卸载请运行 `sudo Packaging/uninstall-helper.sh && rm -rf /Applications/TetherBar.app`。
 
 ---
 
@@ -138,10 +138,10 @@ open /Applications/AndroidUSBMac.app
 <a id="security"></a>
 ## 🔒 安全与权限模型
 
-- **双进程权限隔离**：无特权菜单栏应用 `AndroidUSBMacApp` 与 root `launchd` 守护进程 `HelperDaemon` 严格分离。
+- **双进程权限隔离**：无特权菜单栏应用 `TetherBarApp` 与 root `launchd` 守护进程 `HelperDaemon` 严格分离。
 - **静态链接校验**：`HelperDaemon` 仅允许依赖 `/usr/lib/*` 与 `/System/Library/*`（构建、打包与 CI 均执行 `otool -L` 门禁）。
 - **IPC 对端鉴权**：`peer_auth.c` 通过 `SOL_LOCAL` + `LOCAL_PEERCRED`、活跃控制台用户与 `admin` 组校验每一次连接。
-- **受控防火墙边界**：仅操作 `com.apple/com.androidusbmac` `pf` 子锚点并持有引用计数 Token，绝不执行 `pfctl -d`。
+- **受控防火墙边界**：仅操作 `com.apple/com.tetherbar` `pf` 子锚点并持有引用计数 Token，绝不执行 `pfctl -d`。
 
 完整威胁模型与漏洞披露流程见 [SECURITY.md](./SECURITY.md)。
 
@@ -156,18 +156,18 @@ open /Applications/AndroidUSBMac.app
 | 脚本 | 常用参数 / 作用 |
 | :--- | :--- |
 | `Packaging/bundle-app.sh` | `--arch host\|arm64\|x86_64\|universal` `--output <dir>` `--version <ver>` — 构建并打包 `.app` |
-| `Packaging/install-helper.sh` | `[--helper <path>]` — 安装并启动 `com.androidusbmac.helper` |
+| `Packaging/install-helper.sh` | `[--helper <path>]` — 安装并启动 `com.tetherbar.helper` |
 | `Packaging/uninstall-helper.sh` | 停止守护进程、执行 `--cleanup-only`、清理 `pf` 子锚点与残留文件 |
 
 ```text
-Android-USB-Mac/
+TetherBar/
 ├── Package.swift               # SwiftPM 清单（Swift 6.1, macOS 15+, C17, 动态解析 libusb 前缀）
 ├── Sources/
 │   ├── CRNDISBridge/           # C17 静态库：RNDIS、异步 libusb、feth/BPF、peer_auth、TUN 归属查询
 │   ├── SharedIPC/              # 长度前缀 JSON 帧与共享模型（Codable, Sendable, Equatable）
 │   ├── HelperDaemonCore/       # 特权守护进程核心（Swift 6.1 Actor、SCPreferences、pf、双探针）
 │   ├── HelperDaemon/           # launchd @main 入口
-│   ├── AndroidUSBMacApp/       # SwiftUI MenuBarExtra 应用与可选 ADB 触发
+│   ├── TetherBarApp/           # SwiftUI MenuBarExtra 应用与可选 ADB 触发
 │   └── RNDISBridgeCLI/         # 数据面独立 CLI PoC 工具
 ├── Tests/                      # CRNDISBridgeTests / SharedIPCTests / HelperDaemonTests
 ├── Packaging/                  # Info.plist、launchd plist 与打包/安装/卸载脚本
@@ -202,13 +202,13 @@ Android-USB-Mac/
 
 ```bash
 swift test
-swift build -c release --product AndroidUSBMacApp
+swift build -c release --product TetherBarApp
 swift build -c release --product HelperDaemon
 ```
 
 如果这个项目对你有帮助，欢迎点一颗 **Star ⭐** 支持持续迭代！
 
-[![Star History Chart](https://api.star-history.com/svg?repos=CaiJichang212/Android-USB-Mac&type=Date)](https://star-history.com/#CaiJichang212/Android-USB-Mac&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=CaiJichang212/TetherBar&type=Date)](https://star-history.com/#CaiJichang212/TetherBar&Date)
 
 ---
 

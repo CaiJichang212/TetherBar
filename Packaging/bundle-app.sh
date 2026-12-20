@@ -5,8 +5,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 OUTPUT_DIR="/Applications"
-BUNDLE_ID="com.androidusbmac.app"
-APP_NAME="AndroidUSBMac.app"
+BUNDLE_ID="com.tetherbar.app"
+APP_NAME="TetherBar.app"
 ARCH_MODE="host"
 APP_VERSION=""
 
@@ -15,7 +15,7 @@ usage() {
 Usage: bundle-app.sh [--output <dir>] [--arch <host|arm64|x86_64|universal>] [--version <ver>]
 
 Options:
-  -o, --output <dir>     Destination directory for AndroidUSBMac.app (default: /Applications)
+  -o, --output <dir>     Destination directory for TetherBar.app (default: /Applications)
   -a, --arch <mode>      Target architecture: host, arm64, x86_64, universal (default: host)
   -v, --version <ver>    Override CFBundleShortVersionString in Info.plist
   -h, --help             Show this help message
@@ -89,16 +89,16 @@ INFO_PLIST="${SCRIPT_DIR}/Info.plist"
 echo "==> Building release targets in ${REPO_ROOT} (arch: ${ARCH_MODE})"
 cd "${REPO_ROOT}"
 if [[ ${#ARCH_FLAGS[@]} -gt 0 ]]; then
-    swift build -c release "${ARCH_FLAGS[@]}" --product AndroidUSBMacApp
+    swift build -c release "${ARCH_FLAGS[@]}" --product TetherBarApp
     swift build -c release "${ARCH_FLAGS[@]}" --product HelperDaemon
     BIN_DIR="$(swift build -c release "${ARCH_FLAGS[@]}" --show-bin-path)"
 else
-    swift build -c release --product AndroidUSBMacApp
+    swift build -c release --product TetherBarApp
     swift build -c release --product HelperDaemon
     BIN_DIR="$(swift build -c release --show-bin-path)"
 fi
 
-APP_BIN="${BIN_DIR}/AndroidUSBMacApp"
+APP_BIN="${BIN_DIR}/TetherBarApp"
 HELPER_BIN="${BIN_DIR}/HelperDaemon"
 
 if [[ ! -f "${APP_BIN}" ]]; then
@@ -123,9 +123,9 @@ if [[ -n "${non_system_dylibs}" ]]; then
 fi
 echo "    OK: only /usr/lib/* and /System/Library/* dependencies found."
 
-if [[ -d "${APP_PATH}" ]] && pgrep -x "AndroidUSBMacApp" >/dev/null 2>&1; then
-    echo "Warning: AndroidUSBMacApp is currently running while replacing ${APP_PATH}." >&2
-    echo "         Quit and relaunch AndroidUSBMac.app after bundling so the updated binary takes effect." >&2
+if [[ -d "${APP_PATH}" ]] && pgrep -x "TetherBarApp" >/dev/null 2>&1; then
+    echo "Warning: TetherBarApp is currently running while replacing ${APP_PATH}." >&2
+    echo "         Quit and relaunch TetherBar.app after bundling so the updated binary takes effect." >&2
 fi
 
 echo "==> Assembling ${APP_PATH}"
@@ -133,8 +133,8 @@ mkdir -p "${OUTPUT_DIR}"
 rm -rf "${APP_PATH}"
 mkdir -p "${APP_PATH}/Contents/MacOS" "${APP_PATH}/Contents/Resources"
 
-cp "${APP_BIN}" "${APP_PATH}/Contents/MacOS/AndroidUSBMacApp"
-chmod 755 "${APP_PATH}/Contents/MacOS/AndroidUSBMacApp"
+cp "${APP_BIN}" "${APP_PATH}/Contents/MacOS/TetherBarApp"
+chmod 755 "${APP_PATH}/Contents/MacOS/TetherBarApp"
 cp "${INFO_PLIST}" "${APP_PATH}/Contents/Info.plist"
 chmod 644 "${APP_PATH}/Contents/Info.plist"
 

@@ -54,13 +54,13 @@ let staticLibUSBLinkerSettings: [LinkerSetting] = [
 ]
 
 let package = Package(
-    name: "AndroidUSBMac",
+    name: "TetherBar",
     platforms: [
         .macOS(.v15)
     ],
     products: [
         .executable(name: "HelperDaemon", targets: ["HelperDaemon"]),
-        .executable(name: "AndroidUSBMacApp", targets: ["AndroidUSBMacApp"]),
+        .executable(name: "TetherBarApp", targets: ["TetherBarApp"]),
         .executable(name: "RNDISBridgeCLI", targets: ["RNDISBridgeCLI"]),
     ],
     targets: [
@@ -95,11 +95,11 @@ let package = Package(
             linkerSettings: staticLibUSBLinkerSettings
         ),
         .executableTarget(
-            name: "AndroidUSBMacApp",
+            name: "TetherBarApp",
             dependencies: [
                 "SharedIPC",
             ],
-            path: "Sources/AndroidUSBMacApp",
+            path: "Sources/TetherBarApp",
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("SwiftUI"),

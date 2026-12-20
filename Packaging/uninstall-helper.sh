@@ -6,15 +6,15 @@ if [[ "${EUID}" -ne 0 ]]; then
     exit 1
 fi
 
-LABEL="com.androidusbmac.helper"
-INSTALL_BIN="/Library/PrivilegedHelperTools/com.androidusbmac.helper"
-INSTALL_PLIST="/Library/LaunchDaemons/com.androidusbmac.helper.plist"
-SOCKET_PATH="/var/run/android-usb-mac.sock"
-STATE_DIR="/var/db/android-usb-mac"
+LABEL="com.tetherbar.helper"
+INSTALL_BIN="/Library/PrivilegedHelperTools/com.tetherbar.helper"
+INSTALL_PLIST="/Library/LaunchDaemons/com.tetherbar.helper.plist"
+SOCKET_PATH="/var/run/tetherbar.sock"
+STATE_DIR="/var/db/tetherbar"
 STATE_FILE="${STATE_DIR}/state.json"
-OUT_LOG="/var/log/com.androidusbmac.helper.out.log"
-ERR_LOG="/var/log/com.androidusbmac.helper.err.log"
-PF_ANCHOR="com.apple/com.androidusbmac"
+OUT_LOG="/var/log/com.tetherbar.helper.out.log"
+ERR_LOG="/var/log/com.tetherbar.helper.err.log"
+PF_ANCHOR="com.apple/com.tetherbar"
 
 echo "==> Stopping launchd daemon ${LABEL}"
 launchctl bootout "system/${LABEL}" 2>/dev/null || true

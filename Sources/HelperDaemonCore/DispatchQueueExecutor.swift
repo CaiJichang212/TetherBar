@@ -8,7 +8,7 @@ import Foundation
 public final class DispatchQueueExecutor: SerialExecutor, Sendable {
     public let queue: DispatchQueue
 
-    public init(label: String = "com.androidusbmac.helper.control", qos: DispatchQoS = .userInitiated) {
+    public init(label: String = "com.tetherbar.helper.control", qos: DispatchQoS = .userInitiated) {
         self.queue = DispatchQueue(label: label, qos: qos)
     }
 

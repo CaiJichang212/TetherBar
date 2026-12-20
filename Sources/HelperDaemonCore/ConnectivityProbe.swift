@@ -280,7 +280,7 @@ public enum ConnectivityProbe {
     }
 
     private static func readPrimaryInterfaceName() -> String? {
-        guard let store = SCDynamicStoreCreate(nil, "com.androidusbmac.probe" as CFString, nil, nil),
+        guard let store = SCDynamicStoreCreate(nil, "com.tetherbar.probe" as CFString, nil, nil),
               let dict = SCDynamicStoreCopyValue(store, "State:/Network/Global/IPv4" as CFString) as? [String: Any]
         else {
             return nil
@@ -289,14 +289,14 @@ public enum ConnectivityProbe {
     }
 
     private static func readSystemConfigServiceNamesByInterface() -> [String: String] {
-        guard let store = SCDynamicStoreCreate(nil, "com.androidusbmac.probe.tun" as CFString, nil, nil),
+        guard let store = SCDynamicStoreCreate(nil, "com.tetherbar.probe.tun" as CFString, nil, nil),
               let keys = SCDynamicStoreCopyKeyList(store, "State:/Network/Service/.*/IPv4" as CFString) as? [String]
         else {
             return [:]
         }
 
         var result: [String: String] = [:]
-        let prefs = SCPreferencesCreate(nil, "com.androidusbmac.probe.tun" as CFString, nil)
+        let prefs = SCPreferencesCreate(nil, "com.tetherbar.probe.tun" as CFString, nil)
 
         for key in keys {
             guard let ipv4Dict = SCDynamicStoreCopyValue(store, key as CFString) as? [String: Any],

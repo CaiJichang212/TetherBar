@@ -757,7 +757,7 @@ public actor HelperCoordinator {
         )
         guard let store = SCDynamicStoreCreate(
             nil,
-            "com.androidusbmac.helper.watch" as CFString,
+            "com.tetherbar.helper.watch" as CFString,
             dynamicStoreChangedCallback,
             &context
         ) else {

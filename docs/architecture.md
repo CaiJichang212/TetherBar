@@ -1,4 +1,4 @@
-# `Android-USB-Mac` 技术架构设计文档
+# `TetherBar` 技术架构设计文档
 
 - **版本**：v3.1（开源通用化修订）
 - **对应需求文档**：[requirements.md](requirements.md)
@@ -11,7 +11,7 @@
 ## 一、架构设计原则
 
 1. **纯用户态、零内核入侵**：绝不依赖已被淘汰的 `.kext`、绝不关闭 SIP、不降低 Apple Silicon 启动安全策略，也不强依赖审批周期长且受限的 Apple `DriverKit` 商业 Entitlement。底层完全复用静态链接的 `libusb-1.0` 异步 USB 通信与 macOS XNU 内核原生自带的虚拟以太网对（`feth` / `if_fake`）+ `BPF`。
-2. **L2 标准以太网优先于 L3 `utun`**：`Android-USB-Mac` 向上呈现为标准 macOS 有线以太网服务，而不是再创建一个 VPN `utun` 接口。这样可以与 Mac 端**任意 TUN 模式 VPN / 代理客户端**（Mihomo/Clash、Surge、sing-box、WireGuard、Tailscale 等）彻底解耦，避免双 `utun` 抢占默认路由或互相劫持 DNS；同时通过默认可配置公网 DNS 确保流量正常命中分流型 TUN 的 Fake-IP 与域名分流规则。
+2. **L2 标准以太网优先于 L3 `utun`**：`TetherBar` 向上呈现为标准 macOS 有线以太网服务，而不是再创建一个 VPN `utun` 接口。这样可以与 Mac 端**任意 TUN 模式 VPN / 代理客户端**（Mihomo/Clash、Surge、sing-box、WireGuard、Tailscale 等）彻底解耦，避免双 `utun` 抢占默认路由或互相劫持 DNS；同时通过默认可配置公网 DNS 确保流量正常命中分流型 TUN 的 Fake-IP 与域名分流规则。
 3. **最小权限与进程隔离**：UI 交互、系统通知与可选的 `adb` 触发逻辑运行在普通登录用户态 `.app` Bundle 中（复用用户个人 `~/.android/adbkey` 授权密钥）；仅 USB 接口声明、`feth`/`BPF` 帧桥接、`pf` IPv6 子锚点控制与 `SystemConfiguration` 持久化网络配置运行在 root `launchd` 特权守护进程中。
 4. **对原 Wi-Fi 及物理网卡零触碰**：绝不关闭、重置或修改内置 Wi-Fi 及任何外接无线/有线网卡的硬件状态或配置。通过将 USB 虚拟网卡置于 `SystemConfiguration` 的 `ServiceOrder[0]`（最高服务优先级）、配合独立 `pf` 子锚点按需快拒公网 IPv6 泄漏，确保主出口不被无公网局域网/测试路由器劫持，同时 100% 放行原有网卡的局域网/链路本地与二层通信。
 5. **原子化生命周期与崩溃/休眠可自愈**：持久化维护运行态快照（区分自建虚拟服务与借用原生服务所有权），支持拔线逆序原子清理、合盖休眠/唤醒自愈、守护进程启动幂等自检以及用户一键重置网络状态，杜绝残留脏配置导致 Mac 断网。
@@ -24,15 +24,15 @@
 
 | 模块层级 | 技术选型 | 选型理由与安全约束 |
 | :--- | :--- | :--- |
-| **MenuBar App（UI / 可选 ADB）** | Swift 6.1 + SwiftUI（`MenuBarExtra` + `@Observable`，部署目标 `macOS 15.0+`） | 原生适配 Apple Silicon 与 macOS 15 视觉规范；经打包脚本封装为带 `Info.plist`（`LSUIElement = true`）的签名 `/Applications/AndroidUSBMac.app` Bundle，确保 `UNUserNotificationCenter` 与 `SMAppService.mainApp` 正常工作且不在 Dock 留图标 |
+| **MenuBar App（UI / 可选 ADB）** | Swift 6.1 + SwiftUI（`MenuBarExtra` + `@Observable`，部署目标 `macOS 15.0+`） | 原生适配 Apple Silicon 与 macOS 15 视觉规范；经打包脚本封装为带 `Info.plist`（`LSUIElement = true`）的签名 `/Applications/TetherBar.app` Bundle，确保 `UNUserNotificationCenter` 与 `SMAppService.mainApp` 正常工作且不在 Dock 留图标 |
 | **Privileged Helper 控制面** | Swift 6.1（`SystemConfiguration` / `IOKit` / `Foundation` / BSD Socket） | 与 App 共享 `SharedIPC` 协议模型（全量 `Codable & Sendable & Equatable`）；严格适配 Swift 6.1 Strict Concurrency（自定义 `SerialExecutor` Actor 隔离 C 回调） |
 | **RNDIS ↔ BPF 高速数据面** | **C17 静态库（`CRNDISBridge`）** + **静态链接 `libusb-1.0.a`** | SwiftPM 原生支持 C Target 桥接，热路径零 ARC 抖动，精确控制 160B XNU 结构体、`BPF_WORDALIGN` 与 `xucred`；**严禁动态链接用户可写的 Homebrew `.dylib`**，彻底消除 root 提权漏洞（LPE）与 `brew upgrade` 断裂风险 |
-| **构建与打包流水线** | Swift Package Manager (`Package.swift`) + `Packaging/bundle-app.sh` | 无需 `pkg-config` 或 Rust 工具链：`Package.swift` 动态解析 `LIBUSB_PREFIX` / `HOMEBREW_PREFIX` / `/opt/homebrew` / `/usr/local` / `/opt/local` 下的 `include/libusb-1.0` 与 `lib/libusb-1.0.a`，`HelperDaemon` 仅依赖系统库及静态 `libusb-1.0.a`；安装至 `root:wheel` `0755` `/Library/PrivilegedHelperTools/com.androidusbmac.helper` |
+| **构建与打包流水线** | Swift Package Manager (`Package.swift`) + `Packaging/bundle-app.sh` | 无需 `pkg-config` 或 Rust 工具链：`Package.swift` 动态解析 `LIBUSB_PREFIX` / `HOMEBREW_PREFIX` / `/opt/homebrew` / `/usr/local` / `/opt/local` 下的 `include/libusb-1.0` 与 `lib/libusb-1.0.a`，`HelperDaemon` 仅依赖系统库及静态 `libusb-1.0.a`；安装至 `root:wheel` `0755` `/Library/PrivilegedHelperTools/com.tetherbar.helper` |
 | **可选 ADB 增强** | 外部调用系统或 Homebrew `adb`（`brew install android-platform-tools`） | 仅在用户开启「可选 ADB 自动触发」时按需探测调用，**MVP 默认流程零依赖** |
 
 ### Swift 6.1 严格并发（Strict Concurrency）隔离契约
 - `Package.swift` 声明 `// swift-tools-version: 6.1` 时默认启用 **Swift 6 Language Mode**（完整编译期数据竞争安全检查）。单纯把普通 `class` 绑定至 `DispatchQueue` 无法通过 `@Sendable` 闭包静态隔离检查，因此采用**自定义 `SerialExecutor` 的 `actor`** 统一封装控制面：
-  - 实现绑定在 `let controlQueue = DispatchQueue(label: "com.androidusbmac.helper.control")` 上的 `final class DispatchQueueExecutor: SerialExecutor`，令核心状态机 `actor HelperCoordinator` 显式使用该 `unownedExecutor`；
+  - 实现绑定在 `let controlQueue = DispatchQueue(label: "com.tetherbar.helper.control")` 上的 `final class DispatchQueueExecutor: SerialExecutor`，令核心状态机 `actor HelperCoordinator` 显式使用该 `unownedExecutor`；
   - `IONotificationPortSetDispatchQueue`、`SCDynamicStoreSetDispatchQueue` 与 `DispatchSource` 统一挂载至同一 `controlQueue`，在 C 回调入口通过 `coordinator.assumeIsolated { ... }` 零开销切入 Actor 隔离域（无需任何 `@unchecked Sendable` 逃生舱）；
   - `HelperDaemon` 入口采用 `@main struct HelperDaemonMain { static func main() { ... dispatchMain() } }`，规避 `main.swift` 顶层全局变量并发隔离报错；
   - `SharedIPC` 所有跨进程模型显式声明 `public struct ...: Codable, Sendable, Equatable`。
@@ -51,7 +51,7 @@ flowchart TB
         CELL --> TETHER
     end
 
-    subgraph MAC_USER["Mac 用户态应用 (AndroidUSBMac.app, 登录用户)"]
+    subgraph MAC_USER["Mac 用户态应用 (TetherBar.app, 登录用户)"]
         UI["SwiftUI 菜单栏 UI / 设置 / 诊断视图"]
         ADBCTL["ADBTriggerController (复用 ~/.android/adbkey)"]
         IPCC["IPC Client (Unix Domain Socket)"]
@@ -60,13 +60,13 @@ flowchart TB
         IPCC --> ADBCTL
     end
 
-    subgraph MAC_HELPER["Mac 特权守护进程 (com.androidusbmac.helper, root launchd)"]
+    subgraph MAC_HELPER["Mac 特权守护进程 (com.tetherbar.helper, root launchd)"]
         IPCS["IPC Server (launchd Socket Activation + xucred 鉴权)"]
         USBMON["USBDeviceMonitor (IOUSBHostDevice / IORegisterForSystemPower)"]
         BRIDGE["CRNDISBridge (静态 libusb-1.0.a / RNDIS 状态机 / BPF)"]
         NETCFG["NetworkConfigManager (sysctl / feth / SCPreferences / pf 锚点)"]
         PROBE["ConnectivityProbe (IP_BOUND_IF 双探针 + 路由表检测)"]
-        STATE["StateStore (/var/db/android-usb-mac/state.json)"]
+        STATE["StateStore (/var/db/tetherbar/state.json)"]
         IPCS --> NETCFG
         IPCS --> USBMON
         USBMON --> BRIDGE
@@ -78,7 +78,7 @@ flowchart TB
     subgraph MAC_OS["Mac XNU 内核与现有网络生态 (对 en0 零修改)"]
         FETHY["fethY (如 feth11, BPF 后端注入端)"]
         FETHX["fethX (如 feth10, ServiceOrder[0] + 公网 DNS)"]
-        PFANCHOR["pf 子锚点 com.apple/com.androidusbmac (快拒公网 IPv6)"]
+        PFANCHOR["pf 子锚点 com.apple/com.tetherbar (快拒公网 IPv6)"]
         TUN["可选 Mac TUN VPN / 代理客户端 (utun*)"]
         APPS["浏览器 / 桌面 GUI / 终端 CLI"]
         WIFI["内置 Wi-Fi / 其他物理网卡 (零修改)"]
@@ -193,8 +193,8 @@ flowchart TB
    必须先完成「RNDIS 握手 → 创建 `fethX`/`fethY`、赋 `host_mac`、绑定 peer、双端 `IFF_UP` 确认 `IFM_ACTIVE`、启动 BPF 转发线程」，**最后**再执行 `SCPreferences` 注册与拉起 DHCP，确保 `IPConfiguration` 检测到有效载波。
 2. **持久化 `SCPreferences` 三元组注册与 DHCP 双保险**：
    - 通过 `SCPreferencesCreate` + `SCPreferencesLock` 原子写入完整三处路径（清理时同样逆序删除这三处）：
-     1. `/NetworkServices/<UUID>`：写入顶层 `UserDefinedName = "Android-USB-Mac"`，以及子字典：
-        - `Interface`: `DeviceName = "<fethX>"`、`Hardware = "Ethernet"`、`Type = "Ethernet"`、`UserDefinedName = "Android-USB-Mac"`；
+     1. `/NetworkServices/<UUID>`：写入顶层 `UserDefinedName = "TetherBar"`，以及子字典：
+        - `Interface`: `DeviceName = "<fethX>"`、`Hardware = "Ethernet"`、`Type = "Ethernet"`、`UserDefinedName = "TetherBar"`；
         - `IPv4`: `ConfigMethod = "DHCP"`；
         - `IPv6`: 当开启 IPv6 防泄漏或检测到活跃 IPv4 TUN 时设为 `ConfigMethod = "Off"`，否则保留默认/系统配置；
         - **`DNS`（多区域公网预设与 TUN 兼容）**：提供四档 `DNSPolicy`：`publicGlobal`（`1.1.1.1`, `8.8.8.8`）、`publicChina`（`223.5.5.5`, `119.29.29.29`）、`dhcp`（跟随手机 DHCP）与 `custom`（自定义 IPv4 DNS）；默认通过 `DNSPolicy.localeDefault()` 按系统区域自动选择（`CN` 为 `publicChina`，其余为 `publicGlobal`）；
@@ -205,12 +205,12 @@ flowchart TB
    - **原生 `CDC-NCM` 服务所有权隔离**：若当前为系统 `AppleUSBNCM` 接管的 `enX`，`NetworkConfigManager` **绝不新建、也绝不删除**系统的 `/NetworkServices/<SystemUUID>`，仅备份原 `ServiceOrder` 索引、原 `DNS` 与原 `previousIPv6` 至 `state.json`，按配置临时置顶并调整 DNS / IPv6，断开时精确还原。
 3. **`pf` 独立子锚点防公网 IPv6 抢跑与泄漏（零修改现有物理网卡）**：
    - macOS 的 IPv4 `ServiceOrder[0]` 不控制 IPv6 路由表，当用户运行纯 IPv4 的 TUN 客户端或连接了广播公网 IPv6 RA 的局域网路由器时，双栈流量可能绕过 TUN 发生泄漏或 Happy Eyeballs 卡顿。
-   - **解决方案**：严守“零修改现有物理网卡配置”与“严禁刷写 `/etc/pf.conf` 主规则集”约束，将子锚点置于系统 `/etc/pf.conf` 默认预挂载的 `anchor "com.apple/*"` 通配空间——命名 **`com.apple/com.androidusbmac`**。当用户开启 IPv6 防泄漏策略时，由 `HelperDaemon` 执行：
+   - **解决方案**：严守“零修改现有物理网卡配置”与“严禁刷写 `/etc/pf.conf` 主规则集”约束，将子锚点置于系统 `/etc/pf.conf` 默认预挂载的 `anchor "com.apple/*"` 通配空间——命名 **`com.apple/com.tetherbar`**。当用户开启 IPv6 防泄漏策略时，由 `HelperDaemon` 执行：
      ```pf
      block return out quick inet6 from any to { 2000::/3, 64:ff9b::/96 }
      ```
      （`block return` 对 TCP 直接回 `TCP RST`、对 UDP 回 `ICMPv6 Unreachable`，双栈回退 `< 1ms` 且覆盖 NAT64 前缀；完全不触碰任何物理网卡配置，100% 放行 `fe80::/10`、组播 `ff00::/8` 与局域网通信。）
-   - **启用与引用计数 Token 回滚闭环**：通过 **`pfctl -E -a com.apple/com.androidusbmac -f -`** 一步加载规则并递增启用引用计数，从 `stderr` 解析 `Token : <uint64>` 持久化为 `state.json -> pfToken: String?`；拔线、暂停、休眠或崩溃重启自检时依次执行 **`pfctl -a com.apple/com.androidusbmac -F all`** 与 **`pfctl -X <pfToken>`**（若跨重启内核 Token 已失效则忽略 `EINVAL`；**严禁调用 `pfctl -d`**）。
+   - **启用与引用计数 Token 回滚闭环**：通过 **`pfctl -E -a com.apple/com.tetherbar -f -`** 一步加载规则并递增启用引用计数，从 `stderr` 解析 `Token : <uint64>` 持久化为 `state.json -> pfToken: String?`；拔线、暂停、休眠或崩溃重启自检时依次执行 **`pfctl -a com.apple/com.tetherbar -F all`** 与 **`pfctl -X <pfToken>`**（若跨重启内核 Token 已失效则忽略 `EINVAL`；**严禁调用 `pfctl -d`**）。
 4. **`SCDynamicStore` 动态监听与安全告警**：
    - 监听 `Setup:/Network/Global/IPv4`、`State:/Network/Global/IPv4` 及接口地址变化：
      - **优先级防漂移（带滑窗熔断）**：勾选「保持 USB 为最高网络优先级」时，若 `ServiceOrder[0]` 被外部变动且 USB 仍处于已连接状态，防抖（1s）自动重新置顶；增加滑窗熔断（**30 秒内连续触发 ≥ 3 次则暂停抢占并在 UI 弹告警**），防与企业 VPN 客户端互抢写风暴；
@@ -253,12 +253,12 @@ MVP 阶段聚焦稳定性与零过度设计，**直接采用标准 `launchd` Dae
 
 | 设计维度 | MVP 落地规范 |
 | :--- | :--- |
-| **守护进程部署** | 二进制安装至 `/Library/PrivilegedHelperTools/com.androidusbmac.helper`（`root:wheel`，`0755`），静态链接 `libusb-1.0.a`；由 `/Library/LaunchDaemons/com.androidusbmac.helper.plist` 托管，**配置 `RunAtLoad = true` 与 `KeepAlive = true`**（确保断电崩溃重启后即使未打开菜单栏 App 也能立即执行 `state.json` 孤儿回滚与自动建链） |
-| **Socket 托管与权限** | 由 `com.androidusbmac.helper.plist` 的 `Sockets` 字典创建 `/var/run/android-usb-mac.sock`，**严格使用十进制整数** `SockPathOwner = 0`、`SockPathGroup = 80`（`admin` GID，严禁写 `<string>admin</string>`）、`SockPathMode = 432`（八进制 `0660` 的十进制值，严禁写 `0660`）；`HelperIPCServer` 启动时调用 `<launch.h>` 的 **`launch_activate_socket("ipc", &fds, &cnt)`** 接管监听句柄 |
+| **守护进程部署** | 二进制安装至 `/Library/PrivilegedHelperTools/com.tetherbar.helper`（`root:wheel`，`0755`），静态链接 `libusb-1.0.a`；由 `/Library/LaunchDaemons/com.tetherbar.helper.plist` 托管，**配置 `RunAtLoad = true` 与 `KeepAlive = true`**（确保断电崩溃重启后即使未打开菜单栏 App 也能立即执行 `state.json` 孤儿回滚与自动建链） |
+| **Socket 托管与权限** | 由 `com.tetherbar.helper.plist` 的 `Sockets` 字典创建 `/var/run/tetherbar.sock`，**严格使用十进制整数** `SockPathOwner = 0`、`SockPathGroup = 80`（`admin` GID，严禁写 `<string>admin</string>`）、`SockPathMode = 432`（八进制 `0660` 的十进制值，严禁写 `0660`）；`HelperIPCServer` 启动时调用 `<launch.h>` 的 **`launch_activate_socket("ipc", &fds, &cnt)`** 接管监听句柄 |
 | **C 层客户端鉴权** | 在 `CRNDISBridge` 中定义 `#define __APPLE_API_UNSTABLE 1` 封装 `verify_peer_credentials(int fd)`：**`getsockopt(fd, SOL_LOCAL, LOCAL_PEERCRED, &cred, &len)`**（严禁误传 `SOL_SOCKET`，其 `0x0001` 实为 `SO_DEBUG` 会致鉴权绕过），严格断言 `rc == 0 && len == sizeof(struct xucred) && cred.cr_version == XUCRED_VERSION`；每次 `accept()` 动态调用 `SCDynamicStoreCopyConsoleUser(store, &consoleUID, nil)` 并**显式过滤 `name == nil \|\| name == "loginwindow"`**（仅单独放行真实进程 `cred.cr_uid == 0` 用于 root 维护脚本）；对非 0 `ConsoleUserUID` 调用 **`<membership.h>` 的 `mbr_uid_to_uuid` + `mbr_gid_to_uuid(80)` + `mbr_check_membership`** 校验 `admin` 组资格（彻底规避 `xucred.cr_groups[16]` 截断误拒） |
 
 ```xml
-<!-- /Library/LaunchDaemons/com.androidusbmac.helper.plist 关键契约 -->
+<!-- /Library/LaunchDaemons/com.tetherbar.helper.plist 关键契约 -->
 <key>RunAtLoad</key>
 <true/>
 <key>KeepAlive</key>
@@ -268,7 +268,7 @@ MVP 阶段聚焦稳定性与零过度设计，**直接采用标准 `launchd` Dae
     <key>ipc</key>
     <dict>
         <key>SockFamily</key><string>Unix</string>
-        <key>SockPathName</key><string>/var/run/android-usb-mac.sock</string>
+        <key>SockPathName</key><string>/var/run/tetherbar.sock</string>
         <key>SockPathOwner</key><integer>0</integer>
         <key>SockPathGroup</key><integer>80</integer> <!-- admin gid=80，严禁写 <string>admin</string> -->
         <key>SockPathMode</key><integer>432</integer> <!-- 八进制 0660 的十进制值，严禁写 0660 -->
@@ -313,16 +313,16 @@ stateDiagram-v2
 ```
 
 ### 崩溃自愈、所有权隔离与休眠恢复（`StateStore`）
-- **持久化快照路径**：`/var/db/android-usb-mac/state.json`，采用明确的所有权模型记录：
+- **持久化快照路径**：`/var/db/tetherbar/state.json`，采用明确的所有权模型记录：
   - `registeredSetID: String`：记录注册时的网络位置 ID（如 `CurrentSet`），回滚时对 `registeredSetID` 与当前 `CurrentSet` **同时清理**，防连接期间切换 macOS 网络位置导致原 Set 残留悬空 `__LINK__`；
   - `serviceOwnership`：
     - `ownedVirtualService(uuid, hostIf, bpfIf)`：RNDIS 模式自建的 `fethX`/`fethY` 与 `SCPreferences` 服务；
     - `borrowedNativeService(uuid, bsdName, previousOrderIndex, previousDNS, previousIPv6)`：原生 `CDC-NCM` 模式借用的系统自有服务（绝不删除其服务实体，断开时精确还原 `ServiceOrder`、`DNS` 与 `IPv6`）；
   - `originalFakeSysctls`：修改前记录的 `hwcsum`、`bsd_mode`、`nxattach`、`tso_support`、`fcs`、`trailer_length` 原值；
-  - `pfToken: String?`：加载 `com.apple/com.androidusbmac` 时由 `pfctl -E` 返回的启用引用计数 Token（跨重启失效时忽略 `EINVAL`）；
+  - `pfToken: String?`：加载 `com.apple/com.tetherbar` 时由 `pfctl -E` 返回的启用引用计数 Token（跨重启失效时忽略 `EINVAL`）；
   - `protocolMode`（`rndis` / `ncm`）。
 - **逆序原子清理步骤（拔线 / 退出 / 暂停 / 休眠前 / 一键重置）**：
-  1. 若已加载 `pf` 锚点，依次执行 `pfctl -a com.apple/com.androidusbmac -F all` 与 `pfctl -X <pfToken>`（释放启用引用计数，严禁调用 `pfctl -d`；Token 失效则忽略 `EINVAL`）；
+  1. 若已加载 `pf` 锚点，依次执行 `pfctl -a com.apple/com.tetherbar -F all` 与 `pfctl -X <pfToken>`（释放启用引用计数，严禁调用 `pfctl -d`；Token 失效则忽略 `EINVAL`）；
   2. RNDIS 模式下按 §4.2.4 确定性停机与异步排空序列执行：写 `stop_pipe[1]` 唤醒并 `pthread_join` BPF 读线程 → `libusb_interrupt_event_handler` 唤醒线程 1 → 非拔线态发 `200ms` 超时 `REMOTE_NDIS_HALT_MSG` → 取消全部在途 transfer 并排空至 `in_flight_count == 0` → 释放缓冲池、`libusb_release_interface`、`libusb_close` 与 `close(bpf_fd)`；
   3. 按 `serviceOwnership` 同时针对 `registeredSetID` 与当前 `CurrentSet` 回滚 `SCPreferences` 并提交应用：
      - `ownedVirtualService`：逆序移除 `ServiceOrder` 中的 `uuid`、删除 `/Sets/<SetID>/Network/Service/<UUID>`（`__LINK__`）及 `/NetworkServices/<UUID>`；
@@ -336,7 +336,7 @@ stateDiagram-v2
     - `kIOMessageCanSystemSleep`：立即调用 `IOAllowPowerChange(rootPort, Int(bitPattern: messageArgument))` 放行（不做拆链，防被其他应用否决休眠时白断网；漏答会导致系统空闲休眠挂起 **30 秒**）；
     - `kIOMessageSystemWillSleep`：同步执行上述逆序原子清理（依赖确定性非阻塞停机在数百毫秒内完成），完成后再调用 `IOAllowPowerChange` 放行休眠，防止唤醒后置顶 `fethX` 沦为死网卡黑洞；
     - `kIOMessageSystemHasPoweredOn`：延迟 `500ms` 重新扫描 USB 总线按需重建链路；对 `kIOMessageSystemWillPowerOn`、`kIOMessageSystemHasPoweredOn`、`kIOMessageSystemWillNotSleep` **严禁调用 `IOAllowPowerChange`**；其余消息直接 `break`。
-- **启动自检**：`com.androidusbmac.helper` 每次启动时（由 `RunAtLoad = true` 保证，无需等待用户打开 UI）首先读取 `state.json`，若发现上次异常崩溃或断电遗留的孤儿 `feth` 接口、`pf` 锚点或 `SCPreferences` 条目，立即执行一次幂等清理后再进入 `Idle` 监听态。
+- **启动自检**：`com.tetherbar.helper` 每次启动时（由 `RunAtLoad = true` 保证，无需等待用户打开 UI）首先读取 `state.json`，若发现上次异常崩溃或断电遗留的孤儿 `feth` 接口、`pf` 锚点或 `SCPreferences` 条目，立即执行一次幂等清理后再进入 `Idle` 监听态。
 
 ---
 
@@ -355,7 +355,7 @@ stateDiagram-v2
   5. 底部快捷入口：`运行诊断`、`设置...`、`退出`。
 - **设置窗口（`Settings` Scene）**：
   - **macOS 15 焦点与状态管理规范**：`MenuBarView` 中使用 `@Environment(\.openSettings) private var openSettings`（避免 `LSUIElement = true` 下 `SettingsLink` 打开的设置窗藏于前台应用背后失焦），点击“设置...”时依次执行 `NSApp.activate(ignoringOtherApps: true)`（必要时临时切 `.regular` 并在设置窗关闭时切回 `.accessory`）与 `openSettings()`，并收起 Popover；`AppViewModel` 明确标注 **`@MainActor @Observable final class AppViewModel`**（摒弃旧版 `ObservableObject`，严禁在 `@Observable` 类内使用 `@AppStorage`，持久化配置统一经 IPC 与 Helper 同步）。
-  - 开机自动启动（`SMAppService.mainApp`，基于 `/Applications/AndroidUSBMac.app` 签名 Bundle）；
+  - 开机自动启动（`SMAppService.mainApp`，基于 `/Applications/TetherBar.app` 签名 Bundle）；
   - 保持 USB 为最高网络优先级（默认开启）；
   - DNS 配置策略：全球公网（`1.1.1.1, 8.8.8.8`）/ 中国公网（`223.5.5.5, 119.29.29.29`）/ 跟随手机 DHCP / 自定义 IPv4 DNS（默认按系统区域自动选择）；
   - USB 激活时自动开启 `pf` 公网 IPv6 防泄漏锚点（默认开启，零修改 `en0`）；
@@ -367,7 +367,7 @@ stateDiagram-v2
 ## 八、工程目录结构与模块边界
 
 ```text
-Android-USB-Mac/
+TetherBar/
 ├── AGENTS.md                            # 大模型与协作者快速入口（红线约束 / 命令 / 索引）
 ├── README.md                            # 项目简介、环境前置依赖与快速开始
 ├── docs/
@@ -400,14 +400,14 @@ Android-USB-Mac/
 │   │   ├── DispatchQueueExecutor.swift
 │   │   ├── HelperCoordinator.swift      # 自定义 DispatchQueueExecutor Actor 核心状态机
 │   │   ├── USBDeviceMonitor.swift       # IOUSBHostDevice 热插拔 + NCM 异步反查 + 完整休眠应答契约
-│   │   ├── NetworkConfigManager.swift   # SCPreferences 三元组 + 15s DHCP + Proxies 继承 + com.apple/com.androidusbmac
+│   │   ├── NetworkConfigManager.swift   # SCPreferences 三元组 + 15s DHCP + Proxies 继承 + com.apple/com.tetherbar
 │   │   ├── ConnectivityProbe.swift      # 多区域纯 IP Direct Probe + 全球 Stack Probe + 通用活跃 TUN 探测
 │   │   ├── StateStore.swift             # registeredSetID / pfToken / owned & borrowed 快照与 0700/0600 权限
 │   │   └── HelperIPCServer.swift        # launch_activate_socket("ipc") 服务端
 │   ├── HelperDaemon/                    # 薄 @main 入口可执行目标
 │   │   └── HelperDaemonMain.swift       # @main 入口 + 全生命周期保活 + dispatchMain()
-│   ├── AndroidUSBMacApp/                # 登录用户态 SwiftUI 菜单栏应用
-│   │   ├── AndroidUSBMacApp.swift
+│   ├── TetherBarApp/                # 登录用户态 SwiftUI 菜单栏应用
+│   │   ├── TetherBarApp.swift
 │   │   ├── MenuBarView.swift            # MenuBarExtra + openSettings 聚焦激活
 │   │   ├── SettingsView.swift
 │   │   ├── ADBTriggerController.swift   # 可选用户态 ADB 触发 (rndis + TETHER_SETTINGS 隐式 Action 回退)
@@ -416,9 +416,9 @@ Android-USB-Mac/
 │   └── RNDISBridgeCLI/                  # Phase 1 数据面独立 CLI PoC 启动器
 │       └── main.swift
 ├── Packaging/
-│   ├── Info.plist                       # AndroidUSBMac.app 元数据 (CFBundleIdentifier, LSUIElement=true)
-│   ├── bundle-app.sh                    # 复制至 /Applications/AndroidUSBMac.app 并稳定签名 (自签证书/带 identifier ad-hoc)
-│   ├── com.androidusbmac.helper.plist   # RunAtLoad+KeepAlive + SockPathGroup=80 / SockPathMode=432
+│   ├── Info.plist                       # TetherBar.app 元数据 (CFBundleIdentifier, LSUIElement=true)
+│   ├── bundle-app.sh                    # 复制至 /Applications/TetherBar.app 并稳定签名 (自签证书/带 identifier ad-hoc)
+│   ├── com.tetherbar.helper.plist   # RunAtLoad+KeepAlive + SockPathGroup=80 / SockPathMode=432
 │   ├── install-helper.sh                # 一键安装 Helper (root:wheel 0755) 与加载 launchd
 │   └── uninstall-helper.sh              # 干净卸载与网络/pf 引用计数回滚脚本
 ├── Tests/
@@ -438,7 +438,7 @@ Android-USB-Mac/
 | **XNU `if_fake_request` 160B ABI 跨大版本变动导致 `SIOCSDRVSPEC` 报 `EINVAL`** | 高 | 源码中 `_Static_assert(sizeof == 0xa0)` 严格校验，并保留 `posix_spawn("/sbin/ifconfig", [hostIf, "peer", bpfIf])` 自动回退 |
 | **手机 DHCP 私网 DNS 穿透分流型 TUN 导致 Fake-IP 与分流失效** | 高 | `SCPreferences` 默认按区域写入公网 DNS（全球 `1.1.1.1 / 8.8.8.8`、中国 `223.5.5.5 / 119.29.29.29`），兼顾 TUN 劫持与直连；设置页支持按需切换至 DHCP 或自定义 DNS |
 | **root Helper 动态链接用户可写 Homebrew `libusb.dylib` 引发本地提权（LPE）** | 高 | 强制静态链接 `libusb-1.0.a`（`otool -L` 门禁仅允许 `/usr/lib/*` 与 `/System/Library/*`），Helper 以 `root:wheel 0755` 安装至 `/Library/PrivilegedHelperTools/` |
-| **公网 IPv6 绕过纯 IPv4 TUN 泄漏（局域网 RA 或移动网络原生 IPv6）** | 高 | 零修改现有物理网卡，由 Helper 通过 `pfctl -E -a com.apple/com.androidusbmac -f -` 加载 `block return out quick inet6 from any to { 2000::/3, 64:ff9b::/96 }` 并持久化 `pfToken` 供 `-X` 回滚；按配置或活跃 TUN 协同管理 `IPv6` |
+| **公网 IPv6 绕过纯 IPv4 TUN 泄漏（局域网 RA 或移动网络原生 IPv6）** | 高 | 零修改现有物理网卡，由 Helper 通过 `pfctl -E -a com.apple/com.tetherbar -f -` 加载 `block return out quick inet6 from any to { 2000::/3, 64:ff9b::/96 }` 并持久化 `pfToken` 供 `-X` 回滚；按配置或活跃 TUN 协同管理 `IPv6` |
 | **RNDIS 协议细节踩坑（`DataOffset + 8`、RX `OVERFLOW`、整包无 ZLP 卡顿、单播 MAC 过滤、`auto_detach` 整机重枚举）** | 高 | RX 按 `host_max_transfer_size` 分配，TX 统一加 `LIBUSB_TRANSFER_ADD_ZERO_PACKET`，`host_mac` 绑定至 `fethX`，显式设 `auto_detach = 0` 并改用 `libusb 1.0.29` 原生 IAD API |
 | **停机清理时 BPF 无限阻塞死锁或 `libusb` 异步回调 Use-After-Free** | 高 | `bpf_fd` 设 `O_NONBLOCK` 配合 `stop_pipe + kqueue/select` 可唤醒退出；线程 1 执行 `libusb_interrupt_event_handler` + `libusb_cancel_transfer` 排空至 `in_flight_count == 0` 后再释放句柄 |
 | **`feth` 无 IOKit 节点导致 `configd` DHCP 延迟，或混用 `ipconfig set` 反注销持久化服务** | 中 | 写全 `SCPreferences` 三元组（含 `__LINK__`）并将等待超时放宽至 `15s`（过滤 `169.254.*`）；严禁在 `<UUID>` 服务存活期调用 `ipconfig set <fethX> DHCP` |
@@ -454,6 +454,6 @@ Android-USB-Mac/
 | :--- | :--- | :--- |
 | **Phase 0：编码前最小可行性验证** | ① `SIOCIFCREATE` 显式创建 `feth` 对 + 160B `SIOCSDRVSPEC` 绑定/销毁；② 最小 `libusb` 探针（`auto_detach = 0` + 原生 IAD API）采集 Android RNDIS 描述符、`MaxTransferSize`、`host_mac` 及 `adb shell svc usb setFunctions rndis` 实况；③ 实测完整 `SCPreferences` 三元组（含 `__LINK__` + 公网 DNS）原生 DHCP 与 TUN 路由/DNS 闭环 | 确认 160B `ioctl` 与 `status: active` 通过、核实 Android RNDIS 参数与 ADB 行为、验证 `configd` DHCP 与 TUN 代理零泄漏 |
 | **Phase 1：数据面 CLI PoC** | 完成 `CRNDISBridge`（静态 `libusb-1.0.a` + `auto_detach = 0` + 原生 IAD API + RNDIS 串行控制面 + `DataOffset+8` 多包拆解 + ZLP + `feth` 开关校验 + `O_NONBLOCK` BPF + `stop_pipe` + `kqueue/select` 停机排空）及最小 CLI 启动器 | 无需关 SIP/装 `.kext`，插线点开 Android USB 共享后 `fethX` 拿到 IP 并可高速测速、连续传输与拔线清理无死锁/崩溃；`CRNDISBridgeTests` 边界单测通过 |
-| **Phase 2：系统网络注册、防泄漏与 TUN 联调** | 完成 `NetworkConfigManager`（`SCPreferences` 三元组、`15s` 原生 DHCP 等待、`Proxies` 回环代理继承、多区域公网 DNS、`com.apple/com.androidusbmac` `pfctl -E/-X` 引用计数闭环、`ServiceOrder` 防漂移熔断、崩溃快照自愈） | 断开/关闭现有 Wi-Fi、连接无公网且发 RA 的局域网路由器或使用 `CDC-NCM` 时，外网、IPv4/IPv6 与 DNS 均稳定无泄漏；开启任意 Mac TUN VPN/代理客户端均可按规则正常出站 |
-| **Phase 3：Helper + IPC + `.app` 菜单栏应用** | 完成 `HelperDaemon`（`@main` + `DispatchQueueExecutor` Actor + `IORegisterForSystemPower` 完整应答契约）、`launchd` Socket Activation（`RunAtLoad` + `KeepAlive` + `80`/`432`）+ `SOL_LOCAL` / `mbr_check_membership` 鉴权、`StateStore`（含 `registeredSetID` / `pfToken`）、`ConnectivityProbe`（多区域纯 IP Direct Probe + 全球 Stack Probe + 通用 `utun` 归属识别）与封装至 `/Applications/AndroidUSBMac.app` 的 SwiftUI 应用（`@Observable` + `openSettings` 聚焦） | 免敲命令点击开启/暂停；实时速率、主出口与通用 TUN 状态准确；拔线/合盖休眠自动清理且空闲休眠不卡顿 30 秒，唤醒/连回原 Wi-Fi 立即恢复上网；断电重启无需开 UI 即可自愈 |
+| **Phase 2：系统网络注册、防泄漏与 TUN 联调** | 完成 `NetworkConfigManager`（`SCPreferences` 三元组、`15s` 原生 DHCP 等待、`Proxies` 回环代理继承、多区域公网 DNS、`com.apple/com.tetherbar` `pfctl -E/-X` 引用计数闭环、`ServiceOrder` 防漂移熔断、崩溃快照自愈） | 断开/关闭现有 Wi-Fi、连接无公网且发 RA 的局域网路由器或使用 `CDC-NCM` 时，外网、IPv4/IPv6 与 DNS 均稳定无泄漏；开启任意 Mac TUN VPN/代理客户端均可按规则正常出站 |
+| **Phase 3：Helper + IPC + `.app` 菜单栏应用** | 完成 `HelperDaemon`（`@main` + `DispatchQueueExecutor` Actor + `IORegisterForSystemPower` 完整应答契约）、`launchd` Socket Activation（`RunAtLoad` + `KeepAlive` + `80`/`432`）+ `SOL_LOCAL` / `mbr_check_membership` 鉴权、`StateStore`（含 `registeredSetID` / `pfToken`）、`ConnectivityProbe`（多区域纯 IP Direct Probe + 全球 Stack Probe + 通用 `utun` 归属识别）与封装至 `/Applications/TetherBar.app` 的 SwiftUI 应用（`@Observable` + `openSettings` 聚焦） | 免敲命令点击开启/暂停；实时速率、主出口与通用 TUN 状态准确；拔线/合盖休眠自动清理且空闲休眠不卡顿 30 秒，唤醒/连回原 Wi-Fi 立即恢复上网；断电重启无需开 UI 即可自愈 |
 | **Phase 4：可选增强与完善** | 合入 `ADBTriggerController`（跨进程 IPC 闭环 + 15s 冷却期 + `rndis` + `TETHER_SETTINGS` 隐式 Action 回退）、原生 `CDC-NCM` 借用所有权与 IPv6 备份还原逻辑、日志导出与安装/卸载脚本 | 手机手动关共享不循环打扰；开启 USB 调试时可自动尝试触发共享并平滑回退；卸载脚本干净清除 Helper、plist、Socket 与全部网络/`pf` Token 痕迹 |

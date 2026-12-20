@@ -79,17 +79,17 @@ else
     ARCH_LABEL="${ARCH_MODE}"
 fi
 
-STAGE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/androidusbmac-dmg.XXXXXX")"
+STAGE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/tetherbar-dmg.XXXXXX")"
 trap 'rm -rf "${STAGE_DIR}"' EXIT
 
-DMG_NAME="AndroidUSBMac-${APP_VERSION}-${ARCH_LABEL}.dmg"
+DMG_NAME="TetherBar-${APP_VERSION}-${ARCH_LABEL}.dmg"
 DMG_PATH="${OUTPUT_DIR}/${DMG_NAME}"
-VOL_NAME="Android-USB-Mac ${APP_VERSION}"
+VOL_NAME="TetherBar ${APP_VERSION}"
 
 mkdir -p "${OUTPUT_DIR}"
 
 if [[ "${SKIP_BUILD}" -eq 0 ]]; then
-    echo "==> Building and bundling AndroidUSBMac.app (${ARCH_MODE}, v${APP_VERSION})"
+    echo "==> Building and bundling TetherBar.app (${ARCH_MODE}, v${APP_VERSION})"
     "${SCRIPT_DIR}/bundle-app.sh" --output "${STAGE_DIR}" --arch "${ARCH_MODE}" --version "${APP_VERSION}"
 else
     echo "==> Skipping swift build; assembling from existing Release products"
@@ -98,12 +98,12 @@ else
     else
         BIN_DIR="${REPO_ROOT}/.build/release"
     fi
-    APP_BIN="${BIN_DIR}/AndroidUSBMacApp"
+    APP_BIN="${BIN_DIR}/TetherBarApp"
     HELPER_BIN="${BIN_DIR}/HelperDaemon"
-    APP_PATH="${STAGE_DIR}/AndroidUSBMac.app"
+    APP_PATH="${STAGE_DIR}/TetherBar.app"
     mkdir -p "${APP_PATH}/Contents/MacOS" "${APP_PATH}/Contents/Resources"
-    cp "${APP_BIN}" "${APP_PATH}/Contents/MacOS/AndroidUSBMacApp"
-    chmod 755 "${APP_PATH}/Contents/MacOS/AndroidUSBMacApp"
+    cp "${APP_BIN}" "${APP_PATH}/Contents/MacOS/TetherBarApp"
+    chmod 755 "${APP_PATH}/Contents/MacOS/TetherBarApp"
     cp "${INFO_PLIST}" "${APP_PATH}/Contents/Info.plist"
     chmod 644 "${APP_PATH}/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${APP_VERSION}" "${APP_PATH}/Contents/Info.plist"
@@ -112,7 +112,7 @@ else
         chmod 644 "${APP_PATH}/Contents/Resources/AppIcon.icns"
     fi
     SIGN_ID="${SIGN_IDENTITY:--}"
-    CODESIGN_ARGS=(--force --sign "${SIGN_ID}" --identifier "com.androidusbmac.app")
+    CODESIGN_ARGS=(--force --sign "${SIGN_ID}" --identifier "com.tetherbar.app")
     if [[ "${SIGN_ID}" != "-" ]]; then
         CODESIGN_ARGS+=(--options runtime --timestamp)
     fi
@@ -144,17 +144,17 @@ HELPER_STAGE="${STAGE_DIR}/Install Helper"
 mkdir -p "${HELPER_STAGE}"
 cp "${HELPER_BIN}" "${HELPER_STAGE}/HelperDaemon"
 chmod 755 "${HELPER_STAGE}/HelperDaemon"
-cp "${SCRIPT_DIR}/com.androidusbmac.helper.plist" "${HELPER_STAGE}/com.androidusbmac.helper.plist"
+cp "${SCRIPT_DIR}/com.tetherbar.helper.plist" "${HELPER_STAGE}/com.tetherbar.helper.plist"
 cp "${SCRIPT_DIR}/install-helper.sh" "${HELPER_STAGE}/install-helper.sh"
 cp "${SCRIPT_DIR}/uninstall-helper.sh" "${HELPER_STAGE}/uninstall-helper.sh"
 chmod 755 "${HELPER_STAGE}/install-helper.sh" "${HELPER_STAGE}/uninstall-helper.sh"
 
 cat > "${HELPER_STAGE}/README-INSTALL.txt" <<'EOF'
-Android-USB-Mac 安装说明 / Installation Guide
-=============================================
+TetherBar 安装说明 / Installation Guide
+=======================================
 
-1. 将 AndroidUSBMac.app 拖入 Applications（应用程序）文件夹。
-   Drag AndroidUSBMac.app into your Applications folder.
+1. 将 TetherBar.app 拖入 Applications（应用程序）文件夹。
+   Drag TetherBar.app into your Applications folder.
 
 2. （一次性）安装特权 Helper 守护进程（已静态链接 libusb-1.0.a，无需 Homebrew/Xcode）：
    (One-time) Install the privileged Helper daemon (statically linked with libusb-1.0.a):
@@ -165,16 +165,16 @@ Android-USB-Mac 安装说明 / Installation Guide
 3. 如果 macOS 提示“已损坏”或“无法验证开发者”（因为开源版本采用 ad-hoc 本地签名），请执行：
    If macOS Gatekeeper warns about an unidentified developer (ad-hoc signed open-source build):
 
-     xattr -cr /Applications/AndroidUSBMac.app
+     xattr -cr /Applications/TetherBar.app
 
 4. 启动应用 / Launch:
-     open /Applications/AndroidUSBMac.app
+     open /Applications/TetherBar.app
 
 5. 用 USB 数据线连接 Android 手机并开启“USB 网络共享”。
    Connect your Android phone via USB and enable "USB tethering".
 
 卸载 / Uninstall:
-  sudo ./uninstall-helper.sh && rm -rf /Applications/AndroidUSBMac.app
+  sudo ./uninstall-helper.sh && rm -rf /Applications/TetherBar.app
 EOF
 
 echo "==> Creating DMG at ${DMG_PATH}"

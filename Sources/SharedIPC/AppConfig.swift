@@ -1,8 +1,8 @@
 import Foundation
 
 public enum IPCConstants {
-    public static let socketPath = "/var/run/android-usb-mac.sock"
-    public static let pfAnchorName = "com.apple/com.androidusbmac"
+    public static let socketPath = "/var/run/tetherbar.sock"
+    public static let pfAnchorName = "com.apple/com.tetherbar"
 }
 
 public enum DNSPolicy: Codable, Sendable, Equatable {

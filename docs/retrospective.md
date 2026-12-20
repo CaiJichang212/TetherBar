@@ -1,4 +1,4 @@
-# `Android-USB-Mac` 工程复盘、排障与开源通用化经验沉淀
+# `TetherBar` 工程复盘、排障与开源通用化经验沉淀
 
 本文档系统记录项目从底层打通到开源通用化发布的完整演进过程，覆盖两个核心里程碑：
 1. **Phase 0–1 底层联调**：macOS 15 / XNU 环境下定位并解决的 **6 个核心内核与并发缺陷**；
@@ -19,13 +19,13 @@
 **验证门禁结果（v1.0 开源重构合入前独立验证）：**
 - **编译**：`swift build` 与 `swift build -c release` 全量目标 **0 errors, 0 warnings**（C17 + Swift 6.1 严格并发）。
 - **单测**：`swift test` **30/30 通过**（覆盖 6 个测试套件：`CRNDISBridgeTests`、`SharedIPCTests`、`ConnectivityProbe Classifier Tests`、`Network Config Helper Tests`、`StateStore Persistence Tests`、`Cooldown & State Machine Tests`）。
-- **静态链接红线**：`otool -L .build/release/{HelperDaemon,AndroidUSBMacApp,RNDISBridgeCLI}` 确认 **仅依赖 `/usr/lib/*` 与 `/System/Library/*`**（静态链接 `libusb-1.0.a`）。
+- **静态链接红线**：`otool -L .build/release/{HelperDaemon,TetherBarApp,RNDISBridgeCLI}` 确认 **仅依赖 `/usr/lib/*` 与 `/System/Library/*`**（静态链接 `libusb-1.0.a`）。
 - **打包与脚本校验**：`bash -n Packaging/*.sh` 与 `plutil -lint Packaging/*.plist`（及 `plutil -extract pfToken raw` JSON 提取验证）全部通过。
 - **隐私扫描**：全仓活跃文档、源码、打包脚本、实验代码与测试完成 PII 扫描（0 个人路径、真实设备序列号、公网 IPv6 前缀、代理出口 IP 或硬件 MAC 残留）。
 
 ### 2. 四阶段端到端执行流程
 
-1. **阶段 1 — 三路并行只读审计**：按模块边界拆分为「`SharedIPC` + `AndroidUSBMacApp`」「`CRNDISBridge` + `HelperDaemonCore` + `Tests`」「`Package.swift` + `Packaging` + `docs` + 隐私卫生」三组只读审计，先一次性摸清所有硬编码、兼容性、安全与隐私债，避免零散修补导致同一批核心文件反复返工。
+1. **阶段 1 — 三路并行只读审计**：按模块边界拆分为「`SharedIPC` + `TetherBarApp`」「`CRNDISBridge` + `HelperDaemonCore` + `Tests`」「`Package.swift` + `Packaging` + `docs` + 隐私卫生」三组只读审计，先一次性摸清所有硬编码、兼容性、安全与隐私债，避免零散修补导致同一批核心文件反复返工。
 2. **阶段 2 — 决策对齐与契约锁定**：就高影响产品权衡与用户达成一致（一次全量修复范围、全球/中国/DHCP/自定义 DNS 预设与区域默认策略、无 TUN 时展示中性「`无（直连）`」、补齐 MIT `LICENSE`/`SECURITY.md`/CI），并先冻结 `SharedIPC` 公共契约（`TUNInterfaceInfo`、`activeTUNInterfaces`、`DNSPolicy`、`IPCConstants`）。
 3. **阶段 3 — 无重叠文件所有权并行改造**：先落地 `SharedIPC` 契约，再并行推进 App UI、C 数据面/Daemon 与构建打包/文档，实现零文件冲突与最小协调开销。
 4. **阶段 4 — 独立只读验证者闭环**：引入只读验证者审查全部 `git diff`、执行编译/测试/静态链接/脚本/隐私门禁；发现缺陷后**不越权直接修改**，而是携带精确 `file:line` 回推对应模块作者修复并二次复验通过。
@@ -58,17 +58,17 @@
   - [NetworkConfigManager.swift](../Sources/HelperDaemonCore/NetworkConfigManager.swift)：`defaultDHCPTimeoutSeconds` 从 `8.0s` 放宽至 **`15.0s`**（拿到有效 IP 仍每 250ms 立即返回）；`readDHCPState` 忽略 `169.254.` 前缀；`waitForDHCP` 将 `nudgeServiceDHCP` 推迟至 `min(timeout * 0.7, 10.0)` 后触发，避免中途打断正常握手。
 
 ### 问题 4：`HelperDaemon` 局部 `HelperCoordinator` 被 ARC 提前释放，导致循环崩溃
-- **现象**：安装 `com.androidusbmac.helper` 后，手机已开共享但菜单栏始终显示「未连接」，`/var/log/com.androidusbmac.helper.err.log` 持续打印 `Incorrect actor executor assumption`。
-- **根因**：`/Library/Logs/DiagnosticReports/com.androidusbmac.helper-*.ips` 崩溃栈指向 `dynamicStoreChangedCallback` → `Actor.assumeIsolated` → `swift_task_checkIsolated` → `SIGSEGV / SIGTRAP`。原因在于 [HelperDaemonMain.swift](../Sources/HelperDaemon/HelperDaemonMain.swift) 中 `let coordinator = HelperCoordinator(...)` 为 `main()` 局部变量，仅被 `Task { await coordinator.start() }` 临时持有；`start()` 返回后 ARC 立即释放了它，而 `SCDynamicStore` 与 `CRNDISBridge` 仍持有 `Unmanaged.passUnretained(self)`，触发 Use-After-Free。
+- **现象**：安装 `com.tetherbar.helper` 后，手机已开共享但菜单栏始终显示「未连接」，`/var/log/com.tetherbar.helper.err.log` 持续打印 `Incorrect actor executor assumption`。
+- **根因**：`/Library/Logs/DiagnosticReports/com.tetherbar.helper-*.ips` 崩溃栈指向 `dynamicStoreChangedCallback` → `Actor.assumeIsolated` → `swift_task_checkIsolated` → `SIGSEGV / SIGTRAP`。原因在于 [HelperDaemonMain.swift](../Sources/HelperDaemon/HelperDaemonMain.swift) 中 `let coordinator = HelperCoordinator(...)` 为 `main()` 局部变量，仅被 `Task { await coordinator.start() }` 临时持有；`start()` 返回后 ARC 立即释放了它，而 `SCDynamicStore` 与 `CRNDISBridge` 仍持有 `Unmanaged.passUnretained(self)`，触发 Use-After-Free。
 - **修复**：
   - [HelperDaemonMain.swift](../Sources/HelperDaemon/HelperDaemonMain.swift)：通过模块级 `gRetainedRuntime` + `withExtendedLifetime((executor, coordinator)) { dispatchMain() }` 强持有守护进程核心对象全生命周期，并在启动时设置 `signal(SIGPIPE, SIG_IGN)`。
   - [HelperIPCServer.swift](../Sources/HelperDaemonCore/HelperIPCServer.swift)：对每个通过鉴权的客户端 socket 设置 `SO_NOSIGPIPE = 1`。
   - [HelperCoordinator.swift](../Sources/HelperDaemonCore/HelperCoordinator.swift)：在关键状态转换处输出 `[helper]` 日志到 `stderr`，并移除 `nonisolated deinit` 对非 `Sendable` 字段的非法访问。
 
 ### 问题 5：`HelperIPCClient` Actor 内同步阻塞 `poll()` 导致 `send()` 死锁隐患
-- **现象**：审计发现 `Sources/AndroidUSBMacApp/HelperIPCClient.swift` 的 `readUntilDisconnected` 在 `actor` 隔离方法内同步循环调用 `Darwin.poll(&pfd, 1, 250)`，会长期霸占 Actor 执行器，阻塞 UI 发送开关/诊断/重置命令。
+- **现象**：审计发现 `Sources/TetherBarApp/HelperIPCClient.swift` 的 `readUntilDisconnected` 在 `actor` 隔离方法内同步循环调用 `Darwin.poll(&pfd, 1, 250)`，会长期霸占 Actor 执行器，阻塞 UI 发送开关/诊断/重置命令。
 - **修复**：
-  - [HelperIPCClient.swift](../Sources/AndroidUSBMacApp/HelperIPCClient.swift)：将阻塞的 `poll` + `read` 循环提取为 `nonisolated static readUntilDisconnectedOffActor(...)`，运行在 `DispatchQueue.global(qos: .utility)` 上，通过 `withCheckedContinuation` 和线程安全 `StopFlag` 协作退出，确保 `send()` 永远即时执行。
+  - [HelperIPCClient.swift](../Sources/TetherBarApp/HelperIPCClient.swift)：将阻塞的 `poll` + `read` 循环提取为 `nonisolated static readUntilDisconnectedOffActor(...)`，运行在 `DispatchQueue.global(qos: .utility)` 上，通过 `withCheckedContinuation` 和线程安全 `StopFlag` 协作退出，确保 `send()` 永远即时执行。
 
 ### 问题 6：XNU `NET_RT_DUMP2` 压缩 `RTA_NETMASK` 导致活跃 TUN 接口被漏判
 - **现象**：TUN 代理客户端正常在线且转发流量，但 `sysctl(NET_RT_DUMP2)` 路由扫描始终返回无活跃 TUN。
@@ -91,7 +91,7 @@
 - **解决**：
   - [ConnectionModels.swift](../Sources/SharedIPC/ConnectionModels.swift)：移除 `flClashTUNActive`，新增 `TUNInterfaceInfo`（含 `interfaceName`、`ownerName`、`ipv4Address`）及 `activeTUNInterfaces: [TUNInterfaceInfo]`。
   - [tun_owner.c](../Sources/CRNDISBridge/tun_owner.c) & [ConnectivityProbe.swift](../Sources/HelperDaemonCore/ConnectivityProbe.swift)：同时检测分流路由、`0.0.0.0/0` 默认路由与 `PrimaryInterface` 为 `utun*` 的接口；通过 `SCDynamicStore`（NetworkExtension VPN `UserDefinedName`）+ `libproc`（`SOCKINFO_KERN_CTL` + `com.apple.net.utun_control` + `kcsi_unit == unit + 1` → `.app` / 进程名）两层动态反查归属，并加 10s TTL 缓存避免 1s 轮询反复扫描进程。
-  - [MenuBarDetailsCardView.swift](../Sources/AndroidUSBMacApp/MenuBarDetailsCardView.swift)：标题改为通用 **`VPN / 代理 TUN`**，支持多接口 `+N` 与 `.help(...)` 详情提示，无活跃 TUN 时显示中性 **`无（直连）`**。
+  - [MenuBarDetailsCardView.swift](../Sources/TetherBarApp/MenuBarDetailsCardView.swift)：标题改为通用 **`VPN / 代理 TUN`**，支持多接口 `+N` 与 `.help(...)` 详情提示，无活跃 TUN 时显示中性 **`无（直连）`**。
 
 ### 问题 8：CDC-NCM/ECM 误劫持 USB-C 扩展坞与有线网卡，以及验证拦截的 iPhone PTP 绕过缺陷
 - **现象与二次缺陷**：
@@ -121,19 +121,19 @@
   - [feth_bpf.c](../Sources/CRNDISBridge/feth_bpf.c)：新增 `present_mask` 按项容忍 `ENOENT`，并将 `/sbin/ifconfig peer` 回退放宽至除 `-EPERM`/`-EACCES` 外的所有 `SIOCSDRVSPEC` 错误。
 
 ### 问题 12：特权进程安全边界、隐私泄露与文档-代码漂移
-- **现象**：非 `launchd` 回退路径在所有构建模式下都可能以 root 在全局可写的 `/tmp` 创建 socket；`/var/db/android-usb-mac/state.json` 未显式限制权限；`peer_auth.c` 硬编码 `gid == 80`；诊断日志直接导出完整 USB 序列号；仓库文档/实验/测试残留本机绝对路径、真实设备序列号、公网 IPv6 前缀、代理出口 IP 与硬件 MAC 地址；此外**独立验证还捕获了 `SECURITY.md` 与 `README.md` 误写未使用宏 `LOCAL_PEERPID` 的文档漂移问题**。
+- **现象**：非 `launchd` 回退路径在所有构建模式下都可能以 root 在全局可写的 `/tmp` 创建 socket；`/var/db/tetherbar/state.json` 未显式限制权限；`peer_auth.c` 硬编码 `gid == 80`；诊断日志直接导出完整 USB 序列号；仓库文档/实验/测试残留本机绝对路径、真实设备序列号、公网 IPv6 前缀、代理出口 IP 与硬件 MAC 地址；此外**独立验证还捕获了 `SECURITY.md` 与 `README.md` 误写未使用宏 `LOCAL_PEERPID` 的文档漂移问题**。
 - **解决**：
   - [HelperIPCServer.swift](../Sources/HelperDaemonCore/HelperIPCServer.swift)：将 `/tmp` dev socket 回退严格限定在 `#if DEBUG`。
   - [StateStore.swift](../Sources/HelperDaemonCore/StateStore.swift)：显式强制状态目录 `0700` 与 `state.json` `0600`。
   - [peer_auth.c](../Sources/CRNDISBridge/peer_auth.c)：改用线程安全 `getgrnam_r("admin", ...)` 解析组 ID（仅在返回 `NULL` 时回退 `80`）。
-  - [AppViewModel.swift](../Sources/AndroidUSBMacApp/AppViewModel.swift)：诊断导出默认掩码脱敏 `usbSerial`（仅保留后 4 位）。
+  - [AppViewModel.swift](../Sources/TetherBarApp/AppViewModel.swift)：诊断导出默认掩码脱敏 `usbSerial`（仅保留后 4 位）。
   - 完成全仓文档、实验脚本与测试数据 PII 脱敏，补齐 [LICENSE](../LICENSE)（MIT）、[SECURITY.md](../SECURITY.md) 与 [ci.yml](../.github/workflows/ci.yml)，并修正 `SECURITY.md` / `README.md` 中关于 `SOL_LOCAL` + `LOCAL_PEERCRED` 的准确描述。
 
 ### 问题 13：桌面端交互与环境适配缺陷
 - **现象**：`SettingsWindowHelper` 匹配窗口标题漏判 `"Settings"` 且 `&&`/`||` 运算符优先级有误；`ADBTriggerController` 未检索 Android Studio SDK 与 MacPorts `adb` 路径，fallback 可能误选模拟器 `emulator-*`；开机启动报错文案泄露内部脚本名。
 - **解决**：
-  - [SettingsWindowHelper.swift](../Sources/AndroidUSBMacApp/SettingsWindowHelper.swift)：优先通过 SwiftUI 设置窗口标识符判定，并修复条件括号与中英文标题兜底。
-  - [ADBTriggerController.swift](../Sources/AndroidUSBMacApp/ADBTriggerController.swift) & [AppViewModel.swift](../Sources/AndroidUSBMacApp/AppViewModel.swift)：补全 `~/Library/Android/sdk/platform-tools/adb` 与 `/opt/local/bin/adb` 路径及波浪号展开，fallback 过滤 `emulator-*`，并将开机启动提示改为面向普通用户的引导文案。
+  - [SettingsWindowHelper.swift](../Sources/TetherBarApp/SettingsWindowHelper.swift)：优先通过 SwiftUI 设置窗口标识符判定，并修复条件括号与中英文标题兜底。
+  - [ADBTriggerController.swift](../Sources/TetherBarApp/ADBTriggerController.swift) & [AppViewModel.swift](../Sources/TetherBarApp/AppViewModel.swift)：补全 `~/Library/Android/sdk/platform-tools/adb` 与 `/opt/local/bin/adb` 路径及波浪号展开，fallback 过滤 `emulator-*`，并将开机启动提示改为面向普通用户的引导文案。
 
 ---
 

@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="./Packaging/AppIcon.png" width="96" height="96" alt="Android-USB-Mac 图标" />
-  <h1>Android-USB-Mac</h1>
+  <img src="./Packaging/AppIcon.png" width="96" height="96" alt="TetherBar 图标" />
+  <h1>TetherBar</h1>
   <p>
     <strong>一根数据线，把安卓手机流量稳稳共享给 Mac</strong>
   </p>
@@ -13,10 +13,10 @@
   </p>
 
   <p>
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/releases/latest"><img src="https://img.shields.io/badge/下载最新版-v1.3-blue?style=flat-square" alt="Download v1.3" /></a>
+    <a href="https://github.com/CaiJichang212/TetherBar/releases/latest"><img src="https://img.shields.io/badge/下载最新版-v1.3-blue?style=flat-square" alt="Download v1.3" /></a>
     <img src="https://img.shields.io/badge/支持系统-macOS%2015%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 15+" />
     <a href="./LICENSE"><img src="https://img.shields.io/badge/开源免费-MIT-green?style=flat-square" alt="MIT License" /></a>
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/stargazers"><img src="https://img.shields.io/github/stars/CaiJichang212/Android-USB-Mac?style=flat-square&logo=github" alt="GitHub Stars" /></a>
+    <a href="https://github.com/CaiJichang212/TetherBar/stargazers"><img src="https://img.shields.io/github/stars/CaiJichang212/TetherBar?style=flat-square&logo=github" alt="GitHub Stars" /></a>
   </p>
 
   <p>
@@ -33,14 +33,14 @@
 
 Mac 原生不支持安卓手机的 USB 网络共享（插上数据线没反应），而开手机 Wi-Fi 热点又**费电、发烫、容易断流**。
 
-**Android-USB-Mac** 是一款小巧的 macOS 菜单栏工具，帮你在 **不折腾系统、不装危险驱动** 的前提下，通过 USB 数据线稳定使用安卓手机网络——同时还能给手机顺便充电。
+**TetherBar** 是一款小巧的 macOS 菜单栏工具，帮你在 **不折腾系统、不装危险驱动** 的前提下，通过 USB 数据线稳定使用安卓手机网络——同时还能给手机顺便充电。
 
 > **想看架构原理、源码编译与安全细节？** 请查阅 [开发者 / 专业版 README（README_DEV.md）](./README_DEV.md)（[English](./README_DEV_EN.md)）。
 
 <a id="why"></a>
-## ✨ 为什么选择 Android-USB-Mac？
+## ✨ 为什么选择 TetherBar？
 
-| 你平时遇到的烦恼 | 使用 Android-USB-Mac 之后 |
+| 你平时遇到的烦恼 | 使用 TetherBar 之后 |
 | :--- | :--- |
 | 开手机 Wi-Fi 热点发烫、掉电快、网速不稳 | **插线即用**：有线传输更稳、延迟更低，边用网边给手机充电 |
 | 网上老教程要装内核驱动、关 SIP、改启动安全 | **零系统入侵**：不装 `.kext` 驱动、不用关 SIP，Mac 系统保持原生安全 |
@@ -53,7 +53,7 @@ Mac 原生不支持安卓手机的 USB 网络共享（插上数据线没反应�
 
 | 菜单栏状态面板 | 偏好设置 |
 | :---: | :---: |
-| <img src="./asset/运行截图1.png" width="320" alt="Android-USB-Mac 菜单栏状态面板：实时网速、总流量、RNDIS 设备、VPN TUN 状态与 IPv6 防护" /> | <img src="./asset/运行截图2.png" width="320" alt="Android-USB-Mac 设置窗口：通用选项、DNS 策略、IPv6 防泄漏与可选 ADB 自动触发" /> |
+| <img src="./asset/运行截图1.png" width="320" alt="TetherBar 菜单栏状态面板：实时网速、总流量、RNDIS 设备、VPN TUN 状态与 IPv6 防护" /> | <img src="./asset/运行截图2.png" width="320" alt="TetherBar 设置窗口：通用选项、DNS 策略、IPv6 防泄漏与可选 ADB 自动触发" /> |
 | 实时查看连接状态、网速与总流量、USB 网卡及当前生效的 VPN/代理（图中为 FlClash） | 自由配置开机自启、网络优先级、国内/海外 DNS 策略、IPv6 防泄漏与 ADB 自动开启共享 |
 
 <a id="features"></a>
@@ -70,11 +70,11 @@ Mac 原生不支持安卓手机的 USB 网络共享（插上数据线没反应�
 
 ### 方式一：直接下载安装包（推荐）
 
-前往 **[GitHub Releases 下载 v1.3](https://github.com/CaiJichang212/Android-USB-Mac/releases/latest)**，下载适合你 Mac 的 `.dmg` 安装包。
+前往 **[GitHub Releases 下载 v1.3](https://github.com/CaiJichang212/TetherBar/releases/latest)**，下载适合你 Mac 的 `.dmg` 安装包。
 
 ### 3 步开始使用
 
-1. **安装应用**：打开下载好的 `.dmg`，将 `Android-USB-Mac` 拖入「应用程序」文件夹并打开（首次使用需要一次管理员权限安装辅助组件）。
+1. **安装应用**：打开下载好的 `.dmg`，将 `TetherBar.app` 拖入「应用程序」文件夹并打开（首次使用需要一次管理员权限安装辅助组件）。
 2. **连接手机**：用支持数据传输的 USB 线连接安卓手机和 Mac。
 3. **开启共享**：在手机上打开「设置 → 热点与网络共享 → **USB 网络共享**」（如果已配置 ADB 自动触发，这一步会自动尝试完成）。
 
@@ -87,7 +87,7 @@ Mac 原生不支持安卓手机的 USB 网络共享（插上数据线没反应�
 
 <details>
 <summary><strong>1. 需要关闭 Mac 的 SIP（系统完整性保护）吗？</strong></summary>
-<p>不需要。Android-USB-Mac 完全在用户态运行，不安装内核驱动，也无需降低系统安全等级。</p>
+<p>不需要。TetherBar 完全在用户态运行，不安装内核驱动，也无需降低系统安全等级。</p>
 </details>
 
 <details>
@@ -102,7 +102,7 @@ Mac 原生不支持安卓手机的 USB 网络共享（插上数据线没反应�
 
 <details>
 <summary><strong>4. 以后不想用了怎么彻底卸载？</strong></summary>
-<p>使用源码包中的卸载脚本 <code>sudo Packaging/uninstall-helper.sh</code>，再删除 <code>/Applications/AndroidUSBMac.app</code> 即可清理干净，不留残留。</p>
+<p>使用源码包中的卸载脚本 <code>sudo Packaging/uninstall-helper.sh</code>，再删除 <code>/Applications/TetherBar.app</code> 即可清理干净，不留残留。</p>
 </details>
 
 <a id="dev-docs"></a>
@@ -117,6 +117,6 @@ Mac 原生不支持安卓手机的 USB 网络共享（插上数据线没反应�
 
 ## ⭐ 支持项目
 
-如果 **Android-USB-Mac** 帮你的 Mac 摆脱了发烫卡顿的手机热点，欢迎点一颗 **Star ⭐** 支持项目持续更新！
+如果 **TetherBar** 帮你的 Mac 摆脱了发烫卡顿的手机热点，欢迎点一颗 **Star ⭐** 支持项目持续更新！
 
 本项目源代码基于 [MIT 协议](./LICENSE) 开源免费。关于静态链接的第三方组件 `libusb`（LGPL-2.1）声明，详见 [专业版 README](./README_DEV.md#license)。

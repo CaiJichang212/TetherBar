@@ -197,9 +197,9 @@ struct NetworkConfigHelperTests {
 
         let calls = mock.calls
         #expect(calls.count == 3)
-        #expect(calls[0].arguments == ["-E", "-a", "com.apple/com.androidusbmac", "-f", "-"])
+        #expect(calls[0].arguments == ["-E", "-a", "com.apple/com.tetherbar", "-f", "-"])
         #expect(calls[0].stdinString?.contains("block return out quick inet6 from any to { 2000::/3, 64:ff9b::/96 }") == true)
-        #expect(calls[1].arguments == ["-a", "com.apple/com.androidusbmac", "-F", "all"])
+        #expect(calls[1].arguments == ["-a", "com.apple/com.tetherbar", "-F", "all"])
         #expect(calls[2].arguments == ["-X", "424242"])
         #expect(calls.allSatisfy { !$0.arguments.contains("-d") })
     }
@@ -256,7 +256,7 @@ struct StateStoreTests {
     @Test("Atomic save, reload, overwrite, and clear for owned and borrowed services")
     func ownedAndBorrowedPersistence() throws {
         let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("android-usb-mac-tests-\(UUID().uuidString)")
+            .appendingPathComponent("tetherbar-tests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let storeURL = tempDir.appendingPathComponent("state.json")

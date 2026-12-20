@@ -70,7 +70,7 @@ int verify_peer_credentials(int client_fd, uint32_t *out_uid) {
     }
 
     /* Dynamically query current console user, rejecting NULL and "loginwindow" */
-    SCDynamicStoreRef store = SCDynamicStoreCreate(NULL, CFSTR("com.androidusbmac.helper.auth"), NULL, NULL);
+    SCDynamicStoreRef store = SCDynamicStoreCreate(NULL, CFSTR("com.tetherbar.helper.auth"), NULL, NULL);
     if (!store) {
         return -EACCES;
     }

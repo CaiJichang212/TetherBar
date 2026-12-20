@@ -49,8 +49,8 @@ struct SharedIPCTests {
         ]
 
         #expect(AppConfig.default.showSpeedInMenuBar == false)
-        #expect(IPCConstants.socketPath == "/var/run/android-usb-mac.sock")
-        #expect(IPCConstants.pfAnchorName == "com.apple/com.androidusbmac")
+        #expect(IPCConstants.socketPath == "/var/run/tetherbar.sock")
+        #expect(IPCConstants.pfAnchorName == "com.apple/com.tetherbar")
         #expect(DNSPolicy.publicGlobal.resolvedAddresses == ["1.1.1.1", "8.8.8.8"])
         #expect(DNSPolicy.publicChina.resolvedAddresses == ["223.5.5.5", "119.29.29.29"])
         #expect(DNSPolicy.custom(["9.9.9.9"]).resolvedAddresses == ["9.9.9.9"])

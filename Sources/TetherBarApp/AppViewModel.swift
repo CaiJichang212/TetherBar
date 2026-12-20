@@ -34,7 +34,7 @@ final class AppViewModel {
     private var hasStarted = false
 
     init() {
-        let previewEnv = ProcessInfo.processInfo.environment["ANDROID_USB_MAC_PREVIEW_MODE"]?
+        let previewEnv = ProcessInfo.processInfo.environment["TETHERBAR_PREVIEW_MODE"]?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
 
@@ -428,7 +428,7 @@ final class AppViewModel {
     func exportDiagnosticLog() {
         let panel = NSSavePanel()
         panel.title = "导出诊断日志"
-        panel.nameFieldStringValue = "android-usb-mac-diagnostics.txt"
+        panel.nameFieldStringValue = "tetherbar-diagnostics.txt"
         panel.canCreateDirectories = true
         panel.allowedContentTypes = [.plainText]
 
@@ -537,7 +537,7 @@ final class AppViewModel {
 
     private func buildDiagnosticLogText() -> String {
         var lines: [String] = [
-            "Android-USB-Mac Diagnostics Report",
+            "TetherBar Diagnostics Report",
             "Generated: \(ISO8601DateFormatter().string(from: Date()))",
             "Preview Mode: \(isPreviewMode)",
             "Helper Connected: \(isHelperConnected)",

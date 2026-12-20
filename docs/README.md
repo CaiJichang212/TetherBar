@@ -30,7 +30,7 @@
 
 | 文档 | 状态 | 用途 |
 | :--- | :---: | :--- |
-| [proposals/ui-optimization-plan.md](proposals/ui-optimization-plan.md) | 已实施 | `AndroidUSBMacApp` 面向普通用户的 UI 精简、去术语化与三标签页设置重构方案 |
+| [proposals/ui-optimization-plan.md](proposals/ui-optimization-plan.md) | 已实施 | `TetherBarApp` 面向普通用户的 UI 精简、去术语化与三标签页设置重构方案 |
 
 ## 5. `architecture.md` 章节 → 代码模块映射
 
@@ -41,8 +41,8 @@
 | `§4.2` RNDIS ↔ `feth`/`BPF` 数据面 | `Sources/CRNDISBridge/`（`rndis_protocol.c`, `feth_bpf.c`, `bridge_engine.c`, `include/rndis_bridge.h`） |
 | `§4.3` 网络注册、公网 DNS 与 `pf` 锚点 | `Sources/HelperDaemonCore/NetworkConfigManager.swift` |
 | `§4.4` TUN VPN/代理共存与双探针诊断 | `Sources/HelperDaemonCore/ConnectivityProbe.swift`, `Sources/CRNDISBridge/tun_owner.c` |
-| `§4.5` 可选 ADB 自动触发增强 | `Sources/AndroidUSBMacApp/ADBTriggerController.swift` |
-| `§5` 特权守护进程与安全 IPC | `Sources/SharedIPC/`, `Sources/CRNDISBridge/peer_auth.c`, `Sources/HelperDaemonCore/HelperIPCServer.swift`, `Packaging/com.androidusbmac.helper.plist` |
+| `§4.5` 可选 ADB 自动触发增强 | `Sources/TetherBarApp/ADBTriggerController.swift` |
+| `§5` 特权守护进程与安全 IPC | `Sources/SharedIPC/`, `Sources/CRNDISBridge/peer_auth.c`, `Sources/HelperDaemonCore/HelperIPCServer.swift`, `Packaging/com.tetherbar.helper.plist` |
 | `§6` 状态机、崩溃与休眠自愈 | `Sources/HelperDaemonCore/HelperCoordinator.swift`, `Sources/HelperDaemonCore/StateStore.swift` |
-| `§7` SwiftUI 菜单栏应用交互 | `Sources/AndroidUSBMacApp/`（`AndroidUSBMacApp.swift`, `AppViewModel.swift`, `MenuBarView.swift`, `SettingsView.swift`） |
+| `§7` SwiftUI 菜单栏应用交互 | `Sources/TetherBarApp/`（`TetherBarApp.swift`, `AppViewModel.swift`, `MenuBarView.swift`, `SettingsView.swift`） |
 | `§10` Phase 1 数据面 PoC CLI | `Sources/RNDISBridgeCLI/` |

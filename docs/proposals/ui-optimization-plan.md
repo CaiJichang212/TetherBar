@@ -1,14 +1,14 @@
-# AndroidUSBMacApp UI 优化调整方案
+# TetherBarApp UI 优化调整方案
 
 - **状态**：已实施（Implemented）
 - **日期**：2026-12-20
-- **适用范围**：`Sources/AndroidUSBMacApp/`（纯展示层重构，不改动 `HelperDaemonCore`、`CRNDISBridge` 与 `SharedIPC` 协议）
+- **适用范围**：`Sources/TetherBarApp/`（纯展示层重构，不改动 `HelperDaemonCore`、`CRNDISBridge` 与 `SharedIPC` 协议）
 
 ---
 
 ## 1. 优化目标与原则
 
-围绕以下四项原则，对 `AndroidUSBMacApp` 的**菜单栏弹窗**与**设置窗口**进行信息架构与文案重构：
+围绕以下四项原则，对 `TetherBarApp` 的**菜单栏弹窗**与**设置窗口**进行信息架构与文案重构：
 
 1. **面向普通用户**：新手插入手机即可看懂下一步该做什么，快速上手、简单易用。
 2. **最少且必要信息**：菜单栏弹窗仅保留状态开关、实时网速（连接时）和 1–2 行通俗状态摘要，避免无用干扰、减少认知负担。
@@ -75,7 +75,7 @@
 | 标签页 | SF Symbol | 面向人群 | 分组与控件 |
 | :--- | :--- | :--- | :--- |
 | **通用** | `gearshape` | 普通用户 | **基础**：<br>• `开机自动启动`<br>• `优先使用手机 USB 上网`（附白话说明：不影响原有 Wi-Fi）<br>• `在菜单栏显示实时网速`<br>**网络设置**：<br>• `DNS 服务器` 下拉菜单（`国内推荐` / `国际推荐` / `跟随手机默认` / `自定义`；选中「自定义」时展开输入框）<br>• `防止 IPv6 流量绕行` 开关 + 说明：「避免部分请求绕过手机网络或代理，不会修改原有 Wi-Fi 设置。」<br>底部柔和展示操作反馈 `statusMessage`（如有）。 |
-| **连接详情** | `info.circle` | 进阶用户 / 排障 | 完整承接从弹窗移出的全部专业信息（均支持文本选中与一键复制）：<br>• **设备与网络**：连接状态、后台服务状态、设备名称、传输协议（`RNDIS` / `CDC-NCM` / `CDC-ECM` 徽章）、USB 虚拟网卡（如 `feth10`）、IPv4 地址、网关地址、当前 DNS。<br>• **路由与防护**：系统主出口网卡（如 `feth10`）、活跃 VPN / 代理 TUN 列表（应用名 + `utunX` 接口名 + 隧道 IP，无代理时显示 `无（直连）`）、IPv6 防护状态（`pf` 锚点名称 `com.apple/com.androidusbmac` 及当前状态）。<br>• **流量统计**（有数据时展示）：实时上下行速率、累计收发流量、收发包数与丢包数。<br>• **双探针诊断**：最近一次 `USB 直连探针` 与 `系统默认栈探针` 详细结果（状态、延迟、目标地址），提供 `运行网络检测` 与 `复制连接详情` 按钮。 |
+| **连接详情** | `info.circle` | 进阶用户 / 排障 | 完整承接从弹窗移出的全部专业信息（均支持文本选中与一键复制）：<br>• **设备与网络**：连接状态、后台服务状态、设备名称、传输协议（`RNDIS` / `CDC-NCM` / `CDC-ECM` 徽章）、USB 虚拟网卡（如 `feth10`）、IPv4 地址、网关地址、当前 DNS。<br>• **路由与防护**：系统主出口网卡（如 `feth10`）、活跃 VPN / 代理 TUN 列表（应用名 + `utunX` 接口名 + 隧道 IP，无代理时显示 `无（直连）`）、IPv6 防护状态（`pf` 锚点名称 `com.apple/com.tetherbar` 及当前状态）。<br>• **流量统计**（有数据时展示）：实时上下行速率、累计收发流量、收发包数与丢包数。<br>• **双探针诊断**：最近一次 `USB 直连探针` 与 `系统默认栈探针` 详细结果（状态、延迟、目标地址），提供 `运行网络检测` 与 `复制连接详情` 按钮。 |
 | **高级** | `wrench.and.screwdriver` | 进阶用户 | **自动开启 USB 网络共享（可选）**：<br>• `插线时自动尝试开启 USB 网络共享` 开关 + 适用前提说明（需手机开启 USB 调试；未开启也不影响手动使用）。<br>• 折叠面板 `ADB 工具配置`（开启自动触发时自动展开，默认折叠减少干扰）：<br>　– `工具状态`：绿色 `已就绪` / 灰色 `未找到`，完整可选中路径单独一行展示，避免拥挤截断；<br>　– `自定义路径`：合理排布标签与输入框，**占位符改为 `留空自动查找`**（彻底修复原截图占位符被截断的问题），下方附自动探测顺序与 15 秒手动关闭冷却期说明。<br>**维护与故障恢复**：<br>• `导出诊断日志`（保留完整脱敏日志输出）<br>• `一键重置网络状态`（二次确认弹窗文案同步去术语化：「清理本应用创建的 USB 虚拟网络配置与防绕行规则，不影响原有 Wi-Fi 或有线网络设置」）。 |
 
 ---
@@ -97,7 +97,7 @@
 | DNS 配置策略 | DNS 服务器 | 常见说法 |
 | 中国公网 / 全球公网 / 跟随手机 DHCP | 国内推荐 / 国际推荐 / 跟随手机默认 | 降低选择门槛，括号内仍保留 IP 供参考 |
 | 启用 pf 公网 IPv6 防泄漏锚点 | 防止 IPv6 流量绕行 | 隐藏 `pf` 与「锚点」 |
-| 仅通过 `com.apple/com.androidusbmac` 子锚点快拒公网 IPv6，对原有 Wi-Fi / 以太网配置零修改。 | 避免部分请求绕过手机网络或代理，不会修改原有 Wi-Fi 设置。 | 白话说明作用与安全性，锚点名称移至 `连接详情` |
+| 仅通过 `com.apple/com.tetherbar` 子锚点快拒公网 IPv6，对原有 Wi-Fi / 以太网配置零修改。 | 避免部分请求绕过手机网络或代理，不会修改原有 Wi-Fi 设置。 | 白话说明作用与安全性，锚点名称移至 `连接详情` |
 | 尝试通过 ADB 自动开启 USB 网络共享 | 插线时自动尝试开启 USB 网络共享 | 移入 `高级` 页，保留完整 `USB 网络共享` 与「需开启 USB 调试」提示 |
 
 ---
@@ -119,53 +119,53 @@
 
 ## 7. 源码文件级改动清单
 
-所有改动限定在 `Sources/AndroidUSBMacApp/` 目录，遵循 `swiftui-pro` 规范（每文件单一视图/类型、不使用返回 `some View` 的辅助方法拆分布局）。
+所有改动限定在 `Sources/TetherBarApp/` 目录，遵循 `swiftui-pro` 规范（每文件单一视图/类型、不使用返回 `some View` 的辅助方法拆分布局）。
 
 ### 7.1 状态与导航层
 
-- **`[NEW]` `Sources/AndroidUSBMacApp/SettingsTab.swift`**
+- **`[NEW]` `Sources/TetherBarApp/SettingsTab.swift`**
   - 定义 `enum SettingsTab: Hashable, Sendable { case general, details, advanced }`。
-- **`[MODIFY]` [AppViewModel.swift](../../Sources/AndroidUSBMacApp/AppViewModel.swift)**
+- **`[MODIFY]` [AppViewModel.swift](../../Sources/TetherBarApp/AppViewModel.swift)**
   - 新增 `var selectedSettingsTab: SettingsTab = .general`，支持从弹窗一键跳转至 `连接详情` 或 `通用`。
   - 将 `phaseTitle` / `phaseSubtitle` 与 `statusMessage` 中的「守护进程」统一改为面向普通用户的通俗文案。
   - 新增弹窗专用简洁属性：`isUSBPrimaryRoute`、`friendlyPrimaryRouteText`、`friendlyProxySummary`（不含 `utun` 编号）、`friendlyPFStatusDetail`（供 `连接详情` 页展示，含 `IPCConstants.pfAnchorName`）。
   - 新增 `copyConnectionDetailsToPasteboard()`，复用现有脱敏摘要逻辑并提示「已复制连接详情」。
   - 保留 `buildDiagnosticLogText()` 完整技术输出不变，确保导出排障日志信息不减。
-- **`[MODIFY]` [DNSPolicyChoice.swift](../../Sources/AndroidUSBMacApp/DNSPolicyChoice.swift)**
+- **`[MODIFY]` [DNSPolicyChoice.swift](../../Sources/TetherBarApp/DNSPolicyChoice.swift)**
   - 更新展示标题为 `国内推荐 (...)` / `国际推荐 (...)` / `跟随手机默认` / `自定义`。
-- **`[MODIFY]` [ADBStatus.swift](../../Sources/AndroidUSBMacApp/ADBStatus.swift)**
+- **`[MODIFY]` [ADBStatus.swift](../../Sources/TetherBarApp/ADBStatus.swift)**
   - 保留 `displayText` 供诊断日志使用，新增 `shortStatusText`（`已就绪` / `未找到`）供 `高级` 页清晰显示状态标签。
-- **`[MODIFY]` [SettingsWindowHelper.swift](../../Sources/AndroidUSBMacApp/SettingsWindowHelper.swift)**
+- **`[MODIFY]` [SettingsWindowHelper.swift](../../Sources/TetherBarApp/SettingsWindowHelper.swift)**
   - **重要兼容修复**：macOS `Settings` 场景改用 `TabView` 后，窗口标题会随当前标签页动态变为 `"通用"` / `"连接详情"` / `"高级"`。在 `isSettingsWindow(_:)` 中补充对这三个标题的匹配（连同原有的 `identifier` 包含 `"settings"` 判断），确保窗口置前聚焦与关闭后恢复 `.accessory` 策略始终稳定。
 
 ### 7.2 菜单栏弹窗层
 
-- **`[MODIFY]` [MenuBarView.swift](../../Sources/AndroidUSBMacApp/MenuBarView.swift)**
+- **`[MODIFY]` [MenuBarView.swift](../../Sources/TetherBarApp/MenuBarView.swift)**
   - 已连接时渲染 `MenuBarSpeedRowView` + `MenuBarStatusSummaryView`；其余状态渲染 `MenuBarGuideCardView`。
   - 将原内联 `diagnosticsSummary(_:)` 抽取为独立视图 `MenuBarDiagnosticsBannerView`。
   - 底部 `运行诊断` 改为 `网络检测`，点击 `设置...` 打开 `SettingsTab.general`。
-- **`[MODIFY]` [MenuBarHeaderView.swift](../../Sources/AndroidUSBMacApp/MenuBarHeaderView.swift)**
+- **`[MODIFY]` [MenuBarHeaderView.swift](../../Sources/TetherBarApp/MenuBarHeaderView.swift)**
   - 更新无障碍标签为 `启用或暂停 USB 网络共享`，确保暂停态标题直观显示 `已暂停`。
-- **`[MODIFY]` [MenuBarSpeedRowView.swift](../../Sources/AndroidUSBMacApp/MenuBarSpeedRowView.swift)**
+- **`[MODIFY]` [MenuBarSpeedRowView.swift](../../Sources/TetherBarApp/MenuBarSpeedRowView.swift)**
   - 副文案调整为 `已下载 ...` / `已上传 ...`，字号提升至 `.caption`（保留 `monospacedDigit()`）。
-- **`[NEW]` `Sources/AndroidUSBMacApp/MenuBarStatusSummaryView.swift`**
+- **`[NEW]` `Sources/TetherBarApp/MenuBarStatusSummaryView.swift`**
   - 已连接态极简状态摘要卡片（`上网方式`、固定展示 `代理 / VPN`：有代理时显示 `● 应用名`，无代理时显示 `直连`；异常时展示 `IPv6 防护：异常`、底部 `查看连接详情 ›` 按钮）。
-- **`[NEW]` `Sources/AndroidUSBMacApp/MenuBarGuideCardView.swift`**
+- **`[NEW]` `Sources/TetherBarApp/MenuBarGuideCardView.swift`**
   - 非连接态引导与状态卡片（已暂停 / 后台未启动 / 连接中进度 / 未连接或等待开启的两步引导）。
-- **`[NEW]` `Sources/AndroidUSBMacApp/MenuBarDiagnosticsBannerView.swift`**
+- **`[NEW]` `Sources/TetherBarApp/MenuBarDiagnosticsBannerView.swift`**
   - 独立网络检测结果条：单句通俗总结 + 延迟（若可达）+ `详情 ›` 跳转按钮。
-- **`[DELETE]` [MenuBarDetailsCardView.swift](../../Sources/AndroidUSBMacApp/MenuBarDetailsCardView.swift)**
+- **`[DELETE]` [MenuBarDetailsCardView.swift](../../Sources/TetherBarApp/MenuBarDetailsCardView.swift)**
   - 原弹窗底层详情卡片职责拆分为 `MenuBarStatusSummaryView` 与 `SettingsDetailsTabView`，删除旧文件避免死代码残留。
 
 ### 7.3 设置窗口层
 
-- **`[MODIFY]` [SettingsView.swift](../../Sources/AndroidUSBMacApp/SettingsView.swift)**
+- **`[MODIFY]` [SettingsView.swift](../../Sources/TetherBarApp/SettingsView.swift)**
   - 重构为 macOS 15 原生 `TabView(selection: $viewModel.selectedSettingsTab)` 三标签结构（`通用` / `连接详情` / `高级`）。
-- **`[NEW]` `Sources/AndroidUSBMacApp/SettingsGeneralTabView.swift`**
+- **`[NEW]` `Sources/TetherBarApp/SettingsGeneralTabView.swift`**
   - 承载 `基础` 与 `网络设置` 两个分组。
-- **`[NEW]` `Sources/AndroidUSBMacApp/SettingsDetailsTabView.swift`**
+- **`[NEW]` `Sources/TetherBarApp/SettingsDetailsTabView.swift`**
   - 承载 `设备与网络`、`路由与防护`、`流量统计`、`双探针诊断` 与 `复制连接详情` 功能。
-- **`[NEW]` `Sources/AndroidUSBMacApp/SettingsAdvancedTabView.swift`**
+- **`[NEW]` `Sources/TetherBarApp/SettingsAdvancedTabView.swift`**
   - 承载可选 ADB 自动开启 USB 网络共享（含默认折叠的 `ADB 工具配置` 与修复截断后的路径输入框）及 `维护与故障恢复`。
 
 ---
@@ -183,14 +183,14 @@ swift test
 
 ### 8.2 预览模式与真机人工验收清单
 
-使用应用内置 `ANDROID_USB_MAC_PREVIEW_MODE` 环境变量逐一核对 UI 状态（并结合真实 Android 手机回归验证）：
+使用应用内置 `TETHERBAR_PREVIEW_MODE` 环境变量逐一核对 UI 状态（并结合真实 Android 手机回归验证）：
 
-1. **未连接态（`ANDROID_USB_MAC_PREVIEW_MODE=idle`）**：
+1. **未连接态（`TETHERBAR_PREVIEW_MODE=idle`）**：
    - 弹窗不出现 `feth` / `IPv4` / `DNS` / `TUN` / `pf` 等技术字段，清晰显示「快速连接」两步引导。
-2. **已连接态（`ANDROID_USB_MAC_PREVIEW_MODE=connected`）**：
+2. **已连接态（`TETHERBAR_PREVIEW_MODE=connected`）**：
    - 弹窗仅显示顶栏开关、实时网速、极简状态卡片（`手机 USB 优先` + 固定展示的 `代理 / VPN`：有代理显示 `● 应用名`，无代理显示 `直连`；无 `RNDIS` / `feth10` / `utun4` / `pf`）。
    - 点击 `网络检测`，结果以白话展示；点击 `详情 ›` 或 `查看连接详情 ›` 可直接打开设置窗口并停留在 **`连接详情`** 标签页。
-3. **告警态（`ANDROID_USB_MAC_PREVIEW_MODE=warning`）**：
+3. **告警态（`TETHERBAR_PREVIEW_MODE=warning`）**：
    - 告警横幅排版紧凑无遮挡，与新卡片间距自然。
 4. **设置窗口三标签页**：
    - 切换 `通用` / `连接详情` / `高级`，确认文案无术语堆砌、无文字截断（重点核对 `自定义路径` 输入框）；

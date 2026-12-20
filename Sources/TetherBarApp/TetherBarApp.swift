@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct AndroidUSBMacApp: App {
+struct TetherBarApp: App {
     @State private var viewModel = AppViewModel()
 
     var body: some Scene {

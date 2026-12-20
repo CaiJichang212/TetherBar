@@ -116,7 +116,7 @@ public enum StateStoreError: Error, Sendable, Equatable {
 }
 
 public final class StateStore: Sendable {
-    public static let defaultURL = URL(fileURLWithPath: "/var/db/android-usb-mac/state.json")
+    public static let defaultURL = URL(fileURLWithPath: "/var/db/tetherbar/state.json")
 
     public let fileURL: URL
 

@@ -1,8 +1,8 @@
 import Foundation
 import SystemConfiguration
 
-let stateFile = "/tmp/android-usb-mac-exp3.uuid"
-let appID = "com.androidusbmac.exp3" as CFString
+let stateFile = "/tmp/tetherbar-exp3.uuid"
+let appID = "com.tetherbar.exp3" as CFString
 
 func usage() {
     print("""
@@ -77,12 +77,12 @@ func cmdAdd(_ feth: String) {
     let ipv4GlobalPath = "/Sets/\(setID)/Network/Global/IPv4" as CFString
 
     let svcDict: [String: Any] = [
-        "UserDefinedName": "Android-USB-Mac-Exp3",
+        "UserDefinedName": "TetherBar-Exp3",
         "Interface": [
             "DeviceName": feth,
             "Hardware": "Ethernet",
             "Type": "Ethernet",
-            "UserDefinedName": "Android-USB-Mac-Exp3"
+            "UserDefinedName": "TetherBar-Exp3"
         ],
         "IPv4": [
             "ConfigMethod": "DHCP"

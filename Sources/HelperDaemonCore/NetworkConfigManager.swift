@@ -189,7 +189,7 @@ public enum LoopbackProxyFilter {
 }
 
 public final class NetworkConfigManager: Sendable {
-    public static let serviceDisplayName = "Android-USB-Mac"
+    public static let serviceDisplayName = "TetherBar"
     public static let pfAnchorName = IPCConstants.pfAnchorName
     public static let pfIPv6BlockRule = "block return out quick inet6 from any to { 2000::/3, 64:ff9b::/96 }\n"
     public static let defaultDHCPTimeoutSeconds: TimeInterval = 15.0
@@ -199,7 +199,7 @@ public final class NetworkConfigManager: Sendable {
 
     public init(
         commandRunner: any CommandRunning = ProcessCommandRunner(),
-        preferencesName: String = "com.androidusbmac.helper"
+        preferencesName: String = "com.tetherbar.helper"
     ) {
         self.commandRunner = commandRunner
         self.preferencesName = preferencesName

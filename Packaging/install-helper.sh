@@ -5,13 +5,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 HELPER_SRC=""
-PLIST_SRC="${SCRIPT_DIR}/com.androidusbmac.helper.plist"
+PLIST_SRC="${SCRIPT_DIR}/com.tetherbar.helper.plist"
 
 INSTALL_DIR="/Library/PrivilegedHelperTools"
-INSTALL_BIN="${INSTALL_DIR}/com.androidusbmac.helper"
-INSTALL_PLIST="/Library/LaunchDaemons/com.androidusbmac.helper.plist"
-STATE_DIR="/var/db/android-usb-mac"
-LABEL="com.androidusbmac.helper"
+INSTALL_BIN="${INSTALL_DIR}/com.tetherbar.helper"
+INSTALL_PLIST="/Library/LaunchDaemons/com.tetherbar.helper.plist"
+STATE_DIR="/var/db/tetherbar"
+LABEL="com.tetherbar.helper"
 
 usage() {
     cat <<'EOF'

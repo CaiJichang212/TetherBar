@@ -241,11 +241,11 @@ actor ADBTriggerController {
         }
 
         let content = UNMutableNotificationContent()
-        content.title = "Android-USB-Mac"
+        content.title = "TetherBar"
         content.body = "请在 Android 手机通知栏手动开启「USB 网络共享」"
         content.sound = .default
 
-        let bundlePrefix = Bundle.main.bundleIdentifier ?? "com.androidusbmac"
+        let bundlePrefix = Bundle.main.bundleIdentifier ?? "com.tetherbar"
         let request = UNNotificationRequest(
             identifier: "\(bundlePrefix).manual-toggle",
             content: content,

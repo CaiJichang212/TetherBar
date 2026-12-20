@@ -26,7 +26,7 @@ jobs:
           bash -n Packaging/install-helper.sh
           bash -n Packaging/uninstall-helper.sh
           plutil -lint Packaging/Info.plist
-          plutil -lint Packaging/com.androidusbmac.helper.plist
+          plutil -lint Packaging/com.tetherbar.helper.plist
 
       - name: Build (debug)
         run: swift build
@@ -36,7 +36,7 @@ jobs:
 
       - name: Build release targets
         run: |
-          swift build -c release --product AndroidUSBMacApp
+          swift build -c release --product TetherBarApp
           swift build -c release --product HelperDaemon
 
       - name: Verify HelperDaemon statically links libusb (system dylibs only)

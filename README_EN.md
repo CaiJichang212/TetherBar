@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="./Packaging/AppIcon.png" width="96" height="96" alt="Android-USB-Mac Icon" />
-  <h1>Android-USB-Mac</h1>
+  <img src="./Packaging/AppIcon.png" width="96" height="96" alt="TetherBar Icon" />
+  <h1>TetherBar</h1>
   <p>
     <strong>One USB cable. Fast, rock-solid Android internet on your Mac.</strong>
   </p>
@@ -13,10 +13,10 @@
   </p>
 
   <p>
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/releases/latest"><img src="https://img.shields.io/badge/Download-v1.3-blue?style=flat-square" alt="Download v1.3" /></a>
+    <a href="https://github.com/CaiJichang212/TetherBar/releases/latest"><img src="https://img.shields.io/badge/Download-v1.3-blue?style=flat-square" alt="Download v1.3" /></a>
     <img src="https://img.shields.io/badge/macOS-15%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 15+" />
     <a href="./LICENSE"><img src="https://img.shields.io/badge/Open%20Source-MIT-green?style=flat-square" alt="MIT License" /></a>
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/stargazers"><img src="https://img.shields.io/github/stars/CaiJichang212/Android-USB-Mac?style=flat-square&logo=github" alt="GitHub Stars" /></a>
+    <a href="https://github.com/CaiJichang212/TetherBar/stargazers"><img src="https://img.shields.io/github/stars/CaiJichang212/TetherBar?style=flat-square&logo=github" alt="GitHub Stars" /></a>
   </p>
 
   <p>
@@ -33,14 +33,14 @@
 
 macOS doesn't support Android USB tethering out of the box—plugging in your phone does nothing, and Wi-Fi hotspots **drain your battery, overheat your phone, and drop connections**.
 
-**Android-USB-Mac** is a lightweight macOS menu bar app that gives your Mac stable, wired internet from your Android phone over USB—**without disabling macOS security or installing sketchy kernel drivers**—while keeping your phone charged.
+**TetherBar** is a lightweight macOS menu bar app that gives your Mac stable, wired internet from your Android phone over USB—**without disabling macOS security or installing sketchy kernel drivers**—while keeping your phone charged.
 
 > **Looking for architecture diagrams, source builds, or security details?** Check out the [Developer Edition README (`README_DEV_EN.md`)](./README_DEV_EN.md) ([简体中文](./README_DEV.md)).
 
 <a id="why"></a>
-## ✨ Why Android-USB-Mac?
+## ✨ Why TetherBar?
 
-| Everyday Frustration | With Android-USB-Mac |
+| Everyday Frustration | With TetherBar |
 | :--- | :--- |
 | Wi-Fi hotspots overheat your phone and lag | **Plug & go**: Lower latency, rock-solid wired speeds, and your phone charges while connected |
 | Old guides tell you to install `.kext` drivers or disable SIP | **Zero kernel hacks**: Runs purely in user space—your Mac stays completely secure |
@@ -53,7 +53,7 @@ macOS doesn't support Android USB tethering out of the box—plugging in your ph
 
 | Menu Bar Status | Settings |
 | :---: | :---: |
-| <img src="./asset/运行截图1.png" width="320" alt="Android-USB-Mac menu bar popover showing live speeds, total traffic, RNDIS device, VPN TUN status, and IPv6 protection" /> | <img src="./asset/运行截图2.png" width="320" alt="Android-USB-Mac settings window with general options, DNS presets, IPv6 leak protection, and optional ADB auto-trigger" /> |
+| <img src="./asset/运行截图1.png" width="320" alt="TetherBar menu bar popover showing live speeds, total traffic, RNDIS device, VPN TUN status, and IPv6 protection" /> | <img src="./asset/运行截图2.png" width="320" alt="TetherBar settings window with general options, DNS presets, IPv6 leak protection, and optional ADB auto-trigger" /> |
 | Live connection status, up/down speed, total data, USB interface, and active VPN/proxy (FlClash shown) | Configure launch at login, USB priority, regional DNS presets, IPv6 leak protection, and optional ADB auto-enable |
 
 <a id="features"></a>
@@ -70,11 +70,11 @@ macOS doesn't support Android USB tethering out of the box—plugging in your ph
 
 ### Download the Installer (Recommended)
 
-Grab the latest `.dmg` for your Mac from **[GitHub Releases (v1.3)](https://github.com/CaiJichang212/Android-USB-Mac/releases/latest)**.
+Grab the latest `.dmg` for your Mac from **[GitHub Releases (v1.3)](https://github.com/CaiJichang212/TetherBar/releases/latest)**.
 
 ### Up and Running in 3 Steps
 
-1. **Install**: Open the `.dmg`, drag `Android-USB-Mac` into **Applications**, and launch it (it asks for admin permission once to set up its helper).
+1. **Install**: Open the `.dmg`, drag `TetherBar.app` into **Applications**, and launch it (it asks for admin permission once to set up its helper).
 2. **Plug in**: Connect your Android phone to your Mac with a data-capable USB cable.
 3. **Enable tethering**: On your phone, turn on **Settings → Hotspot & tethering → USB tethering** (or let optional ADB auto-trigger do it for you).
 
@@ -87,7 +87,7 @@ Within seconds, the status dot turns green—you're online!
 
 <details>
 <summary><strong>1. Do I need to disable SIP (System Integrity Protection)?</strong></summary>
-<p>No. Android-USB-Mac runs entirely in user space—no kernel extensions and no weakened boot security.</p>
+<p>No. TetherBar runs entirely in user space—no kernel extensions and no weakened boot security.</p>
 </details>
 
 <details>
@@ -102,7 +102,7 @@ Within seconds, the status dot turns green—you're online!
 
 <details>
 <summary><strong>4. How do I completely uninstall it?</strong></summary>
-<p>Run <code>sudo Packaging/uninstall-helper.sh</code> from the repository, then remove <code>/Applications/AndroidUSBMac.app</code>.</p>
+<p>Run <code>sudo Packaging/uninstall-helper.sh</code> from the repository, then remove <code>/Applications/TetherBar.app</code>.</p>
 </details>
 
 <a id="dev-docs"></a>
@@ -117,6 +117,6 @@ Want the full technical breakdown—architecture, static-linking verification, s
 
 ## ⭐ Support
 
-If **Android-USB-Mac** saves you from overheating Wi-Fi hotspots, consider giving it a **Star ⭐**!
+If **TetherBar** saves you from overheating Wi-Fi hotspots, consider giving it a **Star ⭐**!
 
 Source code is open-source under the [MIT License](./LICENSE). For third-party static-linking notes regarding `libusb` (LGPL-2.1), see the [Developer Edition README](./README_DEV_EN.md#license).

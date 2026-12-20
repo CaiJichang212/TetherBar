@@ -5,10 +5,10 @@
 	<key>KeepAlive</key>
 	<true/>
 	<key>Label</key>
-	<string>com.androidusbmac.helper</string>
+	<string>com.tetherbar.helper</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>/Library/PrivilegedHelperTools/com.androidusbmac.helper</string>
+		<string>/Library/PrivilegedHelperTools/com.tetherbar.helper</string>
 	</array>
 	<key>RunAtLoad</key>
 	<true/>
@@ -23,14 +23,14 @@
 			<key>SockPathMode</key>
 			<integer>432</integer>
 			<key>SockPathName</key>
-			<string>/var/run/android-usb-mac.sock</string>
+			<string>/var/run/tetherbar.sock</string>
 			<key>SockPathOwner</key>
 			<integer>0</integer>
 		</dict>
 	</dict>
 	<key>StandardErrorPath</key>
-	<string>/var/log/com.androidusbmac.helper.err.log</string>
+	<string>/var/log/com.tetherbar.helper.err.log</string>
 	<key>StandardOutPath</key>
-	<string>/var/log/com.androidusbmac.helper.out.log</string>
+	<string>/var/log/com.tetherbar.helper.out.log</string>
 </dict>
 </plist>

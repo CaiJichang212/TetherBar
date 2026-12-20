@@ -1,6 +1,6 @@
 # Phase 0 编码前最小可行性验证记录
 
-本文档记录 `Android-USB-Mac` 编码前的三项内核与 USB 最小验证结论，供排查 macOS XNU `feth` ABI、Android RNDIS 描述符及 `SystemConfiguration` 原生 DHCP 行为时参考。
+本文档记录 `TetherBar` 编码前的三项内核与 USB 最小验证结论，供排查 macOS XNU `feth` ABI、Android RNDIS 描述符及 `SystemConfiguration` 原生 DHCP 行为时参考。
 
 ---
 

@@ -24,8 +24,8 @@ struct MenuBarLabelView: View {
         if viewModel.isActivelyConnected {
             let down = SpeedFormatter.formatBytesPerSecond(viewModel.metrics.rxBytesPerSecond)
             let up = SpeedFormatter.formatBytesPerSecond(viewModel.metrics.txBytesPerSecond)
-            return "Android-USB-Mac，已连接，下行 \(down)，上行 \(up)"
+            return "TetherBar，已连接，下行 \(down)，上行 \(up)"
         }
-        return "Android-USB-Mac，\(viewModel.phaseTitle)"
+        return "TetherBar，\(viewModel.phaseTitle)"
     }
 }

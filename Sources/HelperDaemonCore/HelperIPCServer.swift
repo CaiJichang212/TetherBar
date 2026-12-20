@@ -11,7 +11,7 @@ import SharedIPC
 public final class HelperIPCServer: @unchecked Sendable {
     public static let defaultSocketName = "ipc"
     public static var productionSocketPath: String { IPCConstants.socketPath }
-    public static let defaultDevSocketPath = "/tmp/android-usb-mac-dev.sock"
+    public static let defaultDevSocketPath = "/tmp/tetherbar-dev.sock"
 
     private final class ClientSession {
         let fd: Int32
