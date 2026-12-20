@@ -15,10 +15,12 @@ struct MenuBarHeaderView: View {
                     .font(.headline)
                     .lineLimit(1)
 
-                Text(viewModel.phaseSubtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                if let subtitle = viewModel.phaseSubtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
 
             Spacer(minLength: 8)
@@ -38,10 +40,10 @@ struct MenuBarHeaderView: View {
         if !viewModel.config.enabled {
             return .secondary
         }
-        if viewModel.hasWarnings {
+        if viewModel.hasWarnings || (!viewModel.isHelperConnected && !viewModel.isPreviewMode) {
             return .orange
         }
-        if viewModel.isConnected {
+        if viewModel.isActivelyConnected {
             return .green
         }
         if viewModel.isTransitioning {

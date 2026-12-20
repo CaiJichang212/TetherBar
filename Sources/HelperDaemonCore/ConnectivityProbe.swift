@@ -105,7 +105,7 @@ public enum ConnectivityProbe {
             return DiagnosticWarning(
                 kind: .probeIssue,
                 message: "USB 底层链路与系统默认网络栈均不可达",
-                suggestion: "请确认手机移动数据或共享网络正常开启且处于联网状态"
+                suggestion: "请确认手机移动数据及「USB 网络共享」已开启且处于联网状态"
             )
         }
 

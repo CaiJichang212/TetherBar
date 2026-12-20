@@ -17,6 +17,7 @@ final class AppViewModel {
     var isResettingNetwork: Bool = false
     var launchAtLogin: Bool = false
     var statusMessage: String?
+    private(set) var statusMessageTab: SettingsTab?
     var adbStatus: ADBStatus = .unavailable
     var dnsChoice: DNSPolicyChoice = DNSPolicyChoice(policy: AppConfig.default.dnsPolicy)
     var customDNSInput: String = ""
@@ -49,6 +50,14 @@ final class AppViewModel {
         snapshot.phase == .connected
     }
 
+    var isActivelyConnected: Bool {
+        config.enabled && isConnected
+    }
+
+    var canRunDiagnostics: Bool {
+        config.enabled && (isHelperConnected || isPreviewMode) && !isRunningDiagnostics
+    }
+
     var isTransitioning: Bool {
         switch snapshot.phase {
         case .deviceDetected, .adbTriggering, .negotiatingLink, .configuringNetwork, .disconnecting:
@@ -62,9 +71,32 @@ final class AppViewModel {
         !warnings.isEmpty || snapshot.phase == .error
     }
 
+    var menuBarWarnings: [DiagnosticWarning] {
+        warnings.filter { warning in
+            if diagnosticsReport != nil,
+               warning.kind == .probeIssue || warning.kind == .staleProxyConnections {
+                return false
+            }
+            if snapshot.phase == .waitingUserToggle,
+               warning.kind == .manualToggleRequired,
+               warning.message == "请在 Android 手机通知栏或设置中手动开启「USB 网络共享」" {
+                return false
+            }
+            return true
+        }
+    }
+
+    var hasVisibleMenuBarWarnings: Bool {
+        !menuBarWarnings.isEmpty
+            || (snapshot.phase == .error && !(snapshot.lastErrorMessage?.isEmpty ?? true))
+    }
+
     var phaseTitle: String {
         if !config.enabled {
             return "已暂停"
+        }
+        if !isHelperConnected && !isPreviewMode {
+            return "后台服务未启动"
         }
         switch snapshot.phase {
         case .idle:
@@ -74,7 +106,7 @@ final class AppViewModel {
         case .waitingUserToggle:
             return "等待开启 USB 网络共享"
         case .adbTriggering:
-            return "正在自动开启 USB 网络共享"
+            return "正在自动开启"
         case .negotiatingLink:
             return "正在连接手机"
         case .configuringNetwork:
@@ -88,35 +120,32 @@ final class AppViewModel {
         }
     }
 
-    var phaseSubtitle: String {
+    var phaseSubtitle: String? {
         if !config.enabled {
-            return "打开右侧开关即可恢复 USB 网络共享"
+            return nil
         }
-        if isPreviewMode {
-            if let deviceName = snapshot.deviceName, !deviceName.isEmpty {
-                return deviceName
-            }
-            return "预览模式 · 用数据线连接 Android 手机"
-        }
-        if !isHelperConnected {
-            return "后台服务未启动"
+        if !isHelperConnected && !isPreviewMode {
+            return nil
         }
         if let deviceName = snapshot.deviceName, !deviceName.isEmpty {
             return deviceName
         }
-        return "用数据线连接 Android 手机"
+        if isPreviewMode {
+            return "预览模式"
+        }
+        return nil
     }
 
     var transitioningHint: String {
         switch snapshot.phase {
         case .deviceDetected:
-            return "已识别手机，正在准备连接…"
+            return "正在准备建立 USB 连接…"
         case .adbTriggering:
-            return "正在尝试自动开启手机「USB 网络共享」…"
+            return "正在通过 ADB 开启手机「USB 网络共享」…"
         case .negotiatingLink:
-            return "已识别手机，正在建立连接…"
+            return "正在建立 USB 数据链路，请稍候…"
         case .configuringNetwork:
-            return "正在为 Mac 配置网络，请稍候…"
+            return "正在获取 IP 并配置网络…"
         case .disconnecting:
             return "正在安全断开并恢复网络…"
         default:
@@ -217,13 +246,38 @@ final class AppViewModel {
         adbStatus = detected
     }
 
+    func setStatusMessage(_ message: String?, for tab: SettingsTab?) {
+        statusMessage = message
+        statusMessageTab = message == nil ? nil : tab
+    }
+
+    func statusMessage(for tab: SettingsTab) -> String? {
+        guard statusMessageTab == tab, let statusMessage, !statusMessage.isEmpty else {
+            return nil
+        }
+        return statusMessage
+    }
+
+    func clearStatusMessage() {
+        statusMessage = nil
+        statusMessageTab = nil
+    }
+
     func setEnabled(_ enabled: Bool) {
         config.enabled = enabled
+        if !enabled {
+            diagnosticsReport = nil
+            warnings.removeAll {
+                $0.kind == .probeIssue
+                    || $0.kind == .staleProxyConnections
+                    || $0.kind == .manualToggleRequired
+            }
+        }
         guard !isPreviewMode else { return }
         Task {
             let ok = await ipcClient.send(.setEnabled(enabled))
             if !ok {
-                statusMessage = "未连接到后台服务，已暂存设置。"
+                setStatusMessage("未连接到后台服务，已暂存设置。", for: nil)
             }
         }
     }
@@ -252,7 +306,7 @@ final class AppViewModel {
         }
         guard Bundle.main.bundleURL.pathExtension == "app" else {
             launchAtLogin = false
-            statusMessage = "请将应用安装至「应用程序」目录后再启用开机启动。"
+            setStatusMessage("请将应用安装至「应用程序」目录后再启用开机启动。", for: .general)
             return
         }
         do {
@@ -262,16 +316,16 @@ final class AppViewModel {
                 try SMAppService.mainApp.unregister()
             }
             launchAtLogin = Self.readLaunchAtLoginStatus()
-            statusMessage = nil
+            setStatusMessage(nil, for: .general)
         } catch {
             launchAtLogin = Self.readLaunchAtLoginStatus()
-            statusMessage = "更新开机启动失败：\(error.localizedDescription)"
+            setStatusMessage("更新开机启动失败：\(error.localizedDescription)", for: .general)
         }
     }
 
     func runDiagnostics() {
         isRunningDiagnostics = true
-        statusMessage = nil
+        setStatusMessage(nil, for: nil)
 
         if isPreviewMode {
             Task {
@@ -293,21 +347,22 @@ final class AppViewModel {
             let ok = await ipcClient.send(.runDiagnostics)
             if !ok {
                 self.isRunningDiagnostics = false
-                self.statusMessage = "未连接到后台服务，无法运行诊断。"
+                self.setStatusMessage("未连接到后台服务，无法运行诊断。", for: .details)
             }
         }
     }
 
     func resetNetworkState() {
         isResettingNetwork = true
-        statusMessage = nil
+        setStatusMessage(nil, for: nil)
 
         if isPreviewMode {
             Task {
                 try? await Task.sleep(for: .milliseconds(300))
                 self.warnings.removeAll()
+                self.diagnosticsReport = nil
                 self.isResettingNetwork = false
-                self.statusMessage = "预览模式：已模拟重置网络状态。"
+                self.setStatusMessage("预览模式：已模拟重置网络状态。", for: .advanced)
             }
             return
         }
@@ -316,9 +371,11 @@ final class AppViewModel {
             let ok = await ipcClient.send(.resetNetworkState)
             self.isResettingNetwork = false
             if ok {
-                self.statusMessage = "已向后台服务发送网络状态重置指令。"
+                self.warnings.removeAll()
+                self.diagnosticsReport = nil
+                self.setStatusMessage("已向后台服务发送网络状态重置指令。", for: .advanced)
             } else {
-                self.statusMessage = "未连接到后台服务，无法重置网络。"
+                self.setStatusMessage("未连接到后台服务，无法重置网络。", for: .advanced)
             }
         }
     }
@@ -327,7 +384,7 @@ final class AppViewModel {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(buildDiagnosticLogText(), forType: .string)
-        statusMessage = "已复制连接详情到剪贴板。"
+        setStatusMessage("已复制连接详情到剪贴板。", for: .details)
     }
 
     func exportDiagnosticLog() {
@@ -342,9 +399,9 @@ final class AppViewModel {
         let reportText = buildDiagnosticLogText()
         do {
             try reportText.write(to: url, atomically: true, encoding: .utf8)
-            statusMessage = "诊断日志已导出。"
+            setStatusMessage("诊断日志已导出。", for: .advanced)
         } catch {
-            statusMessage = "导出失败：\(error.localizedDescription)"
+            setStatusMessage("导出失败：\(error.localizedDescription)", for: .advanced)
         }
     }
 
@@ -363,6 +420,8 @@ final class AppViewModel {
             if !connected {
                 snapshot = .idle
                 metrics = TrafficMetrics()
+                diagnosticsReport = nil
+                warnings.removeAll()
                 isRunningDiagnostics = false
             }
 
@@ -371,8 +430,20 @@ final class AppViewModel {
             case .stateChanged(let newSnapshot):
                 snapshot = newSnapshot
                 if newSnapshot.phase == .connected {
+                    warnings.removeAll {
+                        $0.kind == .manualToggleRequired || $0.kind == .usbError
+                    }
                     Task {
                         await adbController.resetNotificationCooldown()
+                    }
+                } else if newSnapshot.phase == .idle {
+                    diagnosticsReport = nil
+                    warnings.removeAll {
+                        $0.kind == .manualToggleRequired
+                            || $0.kind == .probeIssue
+                            || $0.kind == .staleProxyConnections
+                            || $0.kind == .subnetOverlap
+                            || $0.kind == .priorityDriftPaused
                     }
                 }
             case .metricsUpdated(let newMetrics):
@@ -387,8 +458,14 @@ final class AppViewModel {
             case .diagnosticsCompleted(let report):
                 diagnosticsReport = report
                 isRunningDiagnostics = false
-                if !report.warnings.isEmpty {
-                    warnings = report.warnings
+                warnings.removeAll { $0.kind == .probeIssue || $0.kind == .staleProxyConnections }
+                for warning in report.warnings {
+                    if !warnings.contains(where: { $0.kind == warning.kind && $0.message == warning.message }) {
+                        warnings.insert(warning, at: 0)
+                        if warnings.count > 5 {
+                            warnings.removeLast()
+                        }
+                    }
                 }
             case .adbTriggerRequested(let usbSerial, _):
                 guard config.enableADBAutoTrigger else {
@@ -407,7 +484,7 @@ final class AppViewModel {
                 }
             case .commandAck(_, let ok, let errorMessage):
                 if !ok, let errorMessage {
-                    statusMessage = errorMessage
+                    setStatusMessage(errorMessage, for: selectedSettingsTab)
                 }
             }
         }

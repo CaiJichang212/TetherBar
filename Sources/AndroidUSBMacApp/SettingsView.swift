@@ -62,6 +62,9 @@ struct SettingsView: View {
         .task {
             await viewModel.refreshADBStatus()
         }
+        .onChange(of: viewModel.selectedSettingsTab) {
+            viewModel.clearStatusMessage()
+        }
     }
 
     private func updateHeight(_ newHeight: CGFloat, for tab: SettingsTab) {

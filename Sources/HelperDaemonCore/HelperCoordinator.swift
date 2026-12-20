@@ -357,14 +357,58 @@ public actor HelperCoordinator {
         switch outcome {
         case .succeeded:
             handleTopologyChanged()
-        case .blockedFallbackSettings, .unauthorized, .adbMissing, .timedOut, .failed:
+        case .unauthorized:
             transition(to: .waitingUserToggle)
             ipcServer?.broadcast(
                 .warningRaised(
                     DiagnosticWarning(
                         kind: .manualToggleRequired,
-                        message: "请在 Android 手机通知栏或设置中手动开启「USB 网络共享」",
-                        suggestion: "开启后 Mac 将自动完成连接与优先级配置"
+                        message: "手机尚未授权「USB 调试」，无法自动开启",
+                        suggestion: "请在手机上点击允许此 Mac 调试，或在手机手动开启「USB 网络共享」。"
+                    )
+                )
+            )
+        case .adbMissing:
+            transition(to: .waitingUserToggle)
+            ipcServer?.broadcast(
+                .warningRaised(
+                    DiagnosticWarning(
+                        kind: .manualToggleRequired,
+                        message: "未检测到 adb 工具，无法自动开启",
+                        suggestion: "请在「设置 → 高级」配置 adb，或直接在手机手动开启「USB 网络共享」。"
+                    )
+                )
+            )
+        case .blockedFallbackSettings:
+            transition(to: .waitingUserToggle)
+            ipcServer?.broadcast(
+                .warningRaised(
+                    DiagnosticWarning(
+                        kind: .manualToggleRequired,
+                        message: "手机系统限制自动开启，已尝试打开设置页",
+                        suggestion: "请在手机上手动开启「USB 网络共享」。"
+                    )
+                )
+            )
+        case .timedOut:
+            transition(to: .waitingUserToggle)
+            ipcServer?.broadcast(
+                .warningRaised(
+                    DiagnosticWarning(
+                        kind: .manualToggleRequired,
+                        message: "自动开启「USB 网络共享」超时",
+                        suggestion: "请直接在手机通知栏或设置中手动开启「USB 网络共享」。"
+                    )
+                )
+            )
+        case .failed:
+            transition(to: .waitingUserToggle)
+            ipcServer?.broadcast(
+                .warningRaised(
+                    DiagnosticWarning(
+                        kind: .manualToggleRequired,
+                        message: "自动开启「USB 网络共享」失败",
+                        suggestion: "请直接在手机通知栏或设置中手动开启「USB 网络共享」。"
                     )
                 )
             )

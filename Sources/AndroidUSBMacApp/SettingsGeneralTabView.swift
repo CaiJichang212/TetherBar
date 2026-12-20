@@ -70,7 +70,7 @@ struct SettingsGeneralTabView: View {
                     }
                 }
 
-                if let statusMessage = viewModel.statusMessage, !statusMessage.isEmpty {
+                if let statusMessage = viewModel.statusMessage(for: .general) {
                     Section {
                         Text(statusMessage)
                             .font(.caption)

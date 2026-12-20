@@ -7,7 +7,7 @@ struct MenuBarWarningBannerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let errorMessage, !errorMessage.isEmpty {
+            if let errorMessage, !errorMessage.isEmpty, !warnings.contains(where: { $0.message == errorMessage }) {
                 warningItem(message: errorMessage, suggestion: nil)
             }
             ForEach(warnings) { warning in
@@ -28,10 +28,12 @@ struct MenuBarWarningBannerView: View {
                 Text(message)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let suggestion, !suggestion.isEmpty {
                     Text(suggestion)
-                        .font(.caption2)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

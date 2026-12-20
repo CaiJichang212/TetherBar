@@ -359,6 +359,7 @@ struct ConnectivityProbeTests {
             isFirstAttempt: false
         )
         #expect(bothDown?.kind == .probeIssue)
+        #expect(bothDown?.suggestion?.contains("USB 网络共享") == true)
     }
 
     @Test("Tunnel traffic route detection matches 0.0.0.0/0 default route and public split routes while ignoring private subnets")

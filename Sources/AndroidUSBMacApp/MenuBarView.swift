@@ -10,7 +10,7 @@ struct MenuBarView: View {
         VStack(alignment: .leading, spacing: 10) {
             MenuBarHeaderView(viewModel: viewModel)
 
-            if viewModel.isConnected {
+            if viewModel.isActivelyConnected {
                 MenuBarSpeedRowView(metrics: viewModel.metrics)
 
                 MenuBarStatusSummaryView(
@@ -39,9 +39,9 @@ struct MenuBarView: View {
                 )
             }
 
-            if viewModel.hasWarnings {
+            if viewModel.hasVisibleMenuBarWarnings {
                 MenuBarWarningBannerView(
-                    warnings: viewModel.warnings,
+                    warnings: viewModel.menuBarWarnings,
                     errorMessage: viewModel.snapshot.lastErrorMessage
                 )
             }
@@ -59,9 +59,9 @@ struct MenuBarView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .disabled(viewModel.isRunningDiagnostics)
+                .disabled(!viewModel.canRunDiagnostics)
                 .keyboardShortcut("r", modifiers: .command)
-                .help("运行网络检测 (⌘R)")
+                .help(viewModel.canRunDiagnostics ? "运行网络检测 (⌘R)" : "请先启用服务并确保后台服务已启动")
                 .accessibilityLabel("检测网络连接状态")
 
                 Spacer()

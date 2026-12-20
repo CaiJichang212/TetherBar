@@ -10,11 +10,11 @@ struct SettingsAdvancedTabView: View {
     var body: some View {
         ScrollView {
             Form {
-                Section("自动开启 USB 网络共享（可选）") {
+                Section {
                     Toggle(isOn: $viewModel.config.enableADBAutoTrigger) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("插线时自动尝试开启 USB 网络共享")
-                            Text("适合已在手机开启「USB 调试」的用户。开启后插线会自动尝试开启「USB 网络共享」；若未授权或被手机拦截，将自动打开手机共享设置页，也可随时手动开启。")
+                            Text("插线时自动开启 USB 网络共享")
+                            Text("需先在手机开启并授权「USB 调试」；若被手机系统限制，将自动打开设置页以便手动开启。")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -27,62 +27,71 @@ struct SettingsAdvancedTabView: View {
                     }
 
                     DisclosureGroup("ADB 工具配置", isExpanded: $isADBConfigExpanded) {
-                    LabeledContent("工具状态") {
-                        Text(viewModel.adbStatus.shortStatusText)
-                            .foregroundStyle(viewModel.adbStatus.isAvailable ? .green : .secondary)
-                    }
-
-                    if let path = viewModel.adbStatus.resolvedPath {
-                        Text(path)
-                            .font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                    } else {
-                        Text("未检测到 adb，可通过 Homebrew 安装 android-platform-tools 或使用 Android SDK。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("自定义 adb 路径（可选）")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-
-                        TextField("自定义 adb 路径", text: $viewModel.customADBPathInput, prompt: Text("留空自动查找"))
-                            .labelsHidden()
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(.body, design: .monospaced))
-                            .onSubmit(viewModel.pushConfig)
-                            .onChange(of: viewModel.customADBPathInput) {
-                                viewModel.pushConfig()
+                        LabeledContent {
+                            Text(viewModel.adbStatus.shortStatusText)
+                                .foregroundStyle(viewModel.adbStatus.isAvailable ? .green : .secondary)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("工具状态")
+                                if let path = viewModel.adbStatus.resolvedPath {
+                                    Text(path)
+                                        .font(.system(.caption, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                        .textSelection(.enabled)
+                                } else {
+                                    Text("可通过 Homebrew 安装 android-platform-tools，或使用 Android SDK 自带的 adb。")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
-                    }
+                        }
 
-                    Text("留空时自动从 Homebrew、Android SDK 与系统 PATH 查找；手动关闭「USB 网络共享」后 15 秒内不会重复触发。")
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("自定义 adb 路径（可选）")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+
+                            TextField("自定义 adb 路径", text: $viewModel.customADBPathInput, prompt: Text("留空自动查找"))
+                                .labelsHidden()
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(.body, design: .monospaced))
+                                .onSubmit(viewModel.pushConfig)
+                                .onChange(of: viewModel.customADBPathInput) {
+                                    viewModel.pushConfig()
+                                }
+
+                            Text("默认自动查找 Homebrew、Android SDK 与系统 PATH。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } header: {
+                    Text("ADB 自动开启（可选）")
+                } footer: {
+                    Text("手动关闭「USB 网络共享」后，15 秒内不会重复触发自动开启。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-            }
 
-            Section("维护与故障恢复") {
-                HStack {
-                    Button("导出诊断日志", systemImage: "square.and.arrow.up", action: viewModel.exportDiagnosticLog)
-                        .keyboardShortcut("e", modifiers: [.command, .shift])
-                        .help("导出诊断日志 (⌘⇧E)")
+                Section("维护与故障恢复") {
+                    HStack {
+                        Button("导出诊断日志", systemImage: "square.and.arrow.up", action: viewModel.exportDiagnosticLog)
+                            .keyboardShortcut("e", modifiers: [.command, .shift])
+                            .help("导出诊断日志 (⌘⇧E)")
 
-                    Spacer()
+                        Spacer()
 
-                    Button("一键重置网络状态", systemImage: "arrow.counterclockwise", role: .destructive) {
-                        showingResetConfirmation = true
+                        Button("一键重置网络状态", systemImage: "arrow.counterclockwise", role: .destructive) {
+                            showingResetConfirmation = true
+                        }
+                        .disabled(viewModel.isResettingNetwork)
                     }
-                    .disabled(viewModel.isResettingNetwork)
-                }
 
-                if let statusMessage = viewModel.statusMessage, !statusMessage.isEmpty {
-                    Text(statusMessage)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                    if let statusMessage = viewModel.statusMessage(for: .advanced) {
+                        Text(statusMessage)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             .formStyle(.grouped)

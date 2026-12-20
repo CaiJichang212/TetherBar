@@ -19,7 +19,13 @@ struct MenuBarGuideCardView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else if !isHelperConnected && !isPreviewMode {
-                Label("后台服务尚未启动，请确认已完成安装或重新打开应用。", systemImage: "exclamationmark.circle")
+                Label("请确认已完成安装，或重新打开应用。", systemImage: "exclamationmark.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if phase == .error {
+                Label("连接发生异常，请尝试重新插拔数据线或查看下方提示。", systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
