@@ -23,11 +23,11 @@ struct MenuBarHeaderView: View {
 
             Spacer(minLength: 8)
 
-            Toggle("启用 USB 共享", isOn: $viewModel.config.enabled)
+            Toggle("启用或暂停 USB 网络共享", isOn: $viewModel.config.enabled)
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
-                .accessibilityLabel("启用或暂停 USB 网络接管")
+                .accessibilityLabel("启用或暂停 USB 网络共享")
                 .onChange(of: viewModel.config.enabled) { _, newValue in
                     viewModel.setEnabled(newValue)
                 }

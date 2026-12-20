@@ -30,6 +30,9 @@ final class SettingsWindowHelper {
         }
         return window.title.localizedCaseInsensitiveContains("Settings")
             || window.title.localizedCaseInsensitiveContains("设置")
+            || window.title == SettingsTab.general.windowTitle
+            || window.title == SettingsTab.details.windowTitle
+            || window.title == SettingsTab.advanced.windowTitle
     }
 
     private func installCloseObserverIfNeeded() {

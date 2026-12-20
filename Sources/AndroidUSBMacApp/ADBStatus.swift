@@ -11,5 +11,9 @@ struct ADBStatus: Equatable, Sendable {
         return "未检测到 adb（可通过 Homebrew 安装 android-platform-tools 或使用 Android SDK Platform-Tools）"
     }
 
+    var shortStatusText: String {
+        isAvailable ? "已就绪" : "未检测到"
+    }
+
     static let unavailable = ADBStatus(isAvailable: false, resolvedPath: nil)
 }

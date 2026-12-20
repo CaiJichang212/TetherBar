@@ -12,13 +12,13 @@ enum DNSPolicyChoice: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .publicGlobal:
-            return "全球公网 (\(DNSPolicy.globalPublicServers.joined(separator: ", ")))"
+            return "国际推荐 (\(DNSPolicy.globalPublicServers.joined(separator: ", ")))"
         case .publicChina:
-            return "中国公网 (\(DNSPolicy.chinaPublicServers.joined(separator: ", ")))"
+            return "国内推荐 (\(DNSPolicy.chinaPublicServers.joined(separator: ", ")))"
         case .dhcp:
-            return "跟随手机 DHCP"
+            return "跟随手机默认"
         case .custom:
-            return "自定义 DNS"
+            return "自定义"
         }
     }
 

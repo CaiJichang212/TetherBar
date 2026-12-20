@@ -15,5 +15,6 @@ struct AndroidUSBMacApp: App {
         Settings {
             SettingsView(viewModel: viewModel)
         }
+        .windowResizability(.contentSize)
     }
 }

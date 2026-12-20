@@ -1,116 +1,74 @@
-import SharedIPC
+import AppKit
 import SwiftUI
 
 struct SettingsView: View {
     @Bindable var viewModel: AppViewModel
-    @State private var showingResetConfirmation = false
+    @State private var tabHeights: [SettingsTab: CGFloat] = [:]
+
+    private var maxContentHeight: CGFloat {
+        max(360, (NSScreen.main?.visibleFrame.height ?? 900) - 160)
+    }
+
+    private var targetHeight: CGFloat {
+        let defaultHeight: CGFloat
+        switch viewModel.selectedSettingsTab {
+        case .general:
+            defaultHeight = 310
+        case .details:
+            defaultHeight = 640
+        case .advanced:
+            defaultHeight = 260
+        }
+        let raw = tabHeights[viewModel.selectedSettingsTab] ?? defaultHeight
+        return min(max(raw, 200), maxContentHeight)
+    }
 
     var body: some View {
-        Form {
-            Section("通用") {
-                Toggle("开机自动启动", isOn: $viewModel.launchAtLogin)
-                    .onChange(of: viewModel.launchAtLogin) { _, newValue in
-                        viewModel.setLaunchAtLogin(newValue)
-                    }
-
-                Toggle("保持 USB 为最高网络优先级", isOn: $viewModel.config.keepHighestPriority)
-                    .onChange(of: viewModel.config.keepHighestPriority) {
-                        viewModel.pushConfig()
-                    }
-
-                Toggle("在菜单栏显示实时速率", isOn: $viewModel.config.showSpeedInMenuBar)
-                    .onChange(of: viewModel.config.showSpeedInMenuBar) {
-                        viewModel.pushConfig()
-                    }
+        TabView(selection: $viewModel.selectedSettingsTab) {
+            Tab("通用", systemImage: "gearshape", value: SettingsTab.general) {
+                SettingsGeneralTabView(viewModel: viewModel) { height in
+                    updateHeight(height, for: .general)
+                }
             }
 
-            Section("网络与防泄漏") {
-                Picker("DNS 配置策略", selection: $viewModel.dnsChoice) {
-                    ForEach(DNSPolicyChoice.allCases) { choice in
-                        Text(choice.title).tag(choice)
-                    }
+            Tab("连接详情", systemImage: "info.circle", value: SettingsTab.details) {
+                SettingsDetailsTabView(viewModel: viewModel) { height in
+                    updateHeight(height, for: .details)
                 }
-                .onChange(of: viewModel.dnsChoice) {
-                    viewModel.pushConfig()
-                }
-
-                if viewModel.dnsChoice == .custom {
-                    TextField("自定义 IPv4 DNS（逗号分隔）", text: $viewModel.customDNSInput, prompt: Text("例如 1.1.1.1, 8.8.8.8"))
-                        .font(.system(.body, design: .monospaced))
-                        .onSubmit(viewModel.pushConfig)
-                        .onChange(of: viewModel.customDNSInput) {
-                            viewModel.pushConfig()
-                        }
-                }
-
-                Toggle("启用 pf 公网 IPv6 防泄漏锚点", isOn: $viewModel.config.enablePFIPv6Protection)
-                    .onChange(of: viewModel.config.enablePFIPv6Protection) {
-                        viewModel.pushConfig()
-                    }
-
-                Text("仅通过 \(IPCConstants.pfAnchorName) 子锚点快拒公网 IPv6，对原有 Wi-Fi / 以太网配置零修改。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
 
-            Section("可选 ADB 自动触发") {
-                Toggle("尝试通过 ADB 自动开启 USB 网络共享", isOn: $viewModel.config.enableADBAutoTrigger)
-                    .onChange(of: viewModel.config.enableADBAutoTrigger) {
-                        viewModel.pushConfig()
-                    }
-
-                LabeledContent("检测状态") {
-                    Text(viewModel.adbStatus.displayText)
-                        .font(.caption)
-                        .foregroundStyle(viewModel.adbStatus.isAvailable ? .green : .secondary)
-                        .textSelection(.enabled)
-                }
-
-                TextField("自定义 adb 路径（可选）", text: $viewModel.customADBPathInput, prompt: Text("留空自动探测（Homebrew / Android SDK / PATH）"))
-                    .font(.system(.body, design: .monospaced))
-                    .onSubmit(viewModel.pushConfig)
-                    .onChange(of: viewModel.customADBPathInput) {
-                        viewModel.pushConfig()
-                    }
-
-                Text("仅在手机开启 USB 调试且超出 15 秒手动关闭冷却期时触发；若被系统权限限制拦截，将自动打开手机共享设置页。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("维护工具") {
-                HStack {
-                    Button("导出诊断日志", systemImage: "square.and.arrow.up", action: viewModel.exportDiagnosticLog)
-
-                    Spacer()
-
-                    Button("一键重置网络状态", systemImage: "arrow.counterclockwise", role: .destructive) {
-                        showingResetConfirmation = true
-                    }
-                    .disabled(viewModel.isResettingNetwork)
-                }
-
-                if let statusMessage = viewModel.statusMessage, !statusMessage.isEmpty {
-                    Text(statusMessage)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            Tab("高级", systemImage: "wrench.and.screwdriver", value: SettingsTab.advanced) {
+                SettingsAdvancedTabView(viewModel: viewModel) { height in
+                    updateHeight(height, for: .advanced)
                 }
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 480, height: 470)
-        .confirmationDialog(
-            "确定重置 Android-USB-Mac 网络状态？",
-            isPresented: $showingResetConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("重置网络状态", role: .destructive, action: viewModel.resetNetworkState)
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("将清理本工具创建的虚拟网卡、网络服务与 pf 防火墙规则，原有 Wi-Fi / 以太网配置不受影响。")
+        .frame(width: 500, height: targetHeight)
+        .animation(.easeInOut(duration: 0.16), value: targetHeight)
+        .background {
+            HStack(spacing: 0) {
+                Button("通用") { viewModel.selectedSettingsTab = .general }
+                    .keyboardShortcut("1", modifiers: .command)
+                Button("连接详情") { viewModel.selectedSettingsTab = .details }
+                    .keyboardShortcut("2", modifiers: .command)
+                Button("高级") { viewModel.selectedSettingsTab = .advanced }
+                    .keyboardShortcut("3", modifiers: .command)
+            }
+            .opacity(0)
+            .frame(width: 0, height: 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
         .task {
             await viewModel.refreshADBStatus()
+        }
+    }
+
+    private func updateHeight(_ newHeight: CGFloat, for tab: SettingsTab) {
+        let rounded = ceil(newHeight)
+        guard rounded > 0 else { return }
+        if abs((tabHeights[tab] ?? 0) - rounded) > 1 {
+            tabHeights[tab] = rounded
         }
     }
 }

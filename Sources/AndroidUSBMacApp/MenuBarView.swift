@@ -7,21 +7,36 @@ struct MenuBarView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             MenuBarHeaderView(viewModel: viewModel)
 
             if viewModel.isConnected {
                 MenuBarSpeedRowView(metrics: viewModel.metrics)
+
+                MenuBarStatusSummaryView(
+                    snapshot: viewModel.snapshot,
+                    isUSBPrimaryRoute: viewModel.isUSBPrimaryRoute,
+                    primaryRouteText: viewModel.friendlyPrimaryRouteText,
+                    proxySummary: viewModel.friendlyProxySummary,
+                    onOpenDetails: openDetailsTab
+                )
+            } else {
+                MenuBarGuideCardView(
+                    isEnabled: viewModel.config.enabled,
+                    isHelperConnected: viewModel.isHelperConnected,
+                    isPreviewMode: viewModel.isPreviewMode,
+                    phase: viewModel.snapshot.phase,
+                    deviceName: viewModel.snapshot.deviceName,
+                    transitioningHint: viewModel.transitioningHint,
+                    isTransitioning: viewModel.isTransitioning
+                )
             }
 
-            MenuBarDetailsCardView(
-                snapshot: viewModel.snapshot,
-                protocolBadgeText: viewModel.protocolBadgeText,
-                pfProtectionLabel: viewModel.pfProtectionLabel
-            )
-
             if let report = viewModel.diagnosticsReport {
-                diagnosticsSummary(report)
+                MenuBarDiagnosticsBannerView(
+                    report: report,
+                    onOpenDetails: openDetailsTab
+                )
             }
 
             if viewModel.hasWarnings {
@@ -33,70 +48,55 @@ struct MenuBarView: View {
 
             Divider()
 
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Button(action: viewModel.runDiagnostics) {
                     if viewModel.isRunningDiagnostics {
                         ProgressView()
                             .controlSize(.small)
                     } else {
-                        Label("运行诊断", systemImage: "stethoscope")
+                        Label("网络检测", systemImage: "stethoscope")
                     }
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(viewModel.isRunningDiagnostics)
-                .accessibilityLabel("运行双探针网络诊断")
+                .keyboardShortcut("r", modifiers: .command)
+                .help("运行网络检测 (⌘R)")
+                .accessibilityLabel("检测网络连接状态")
 
                 Spacer()
 
-                Button("设置...", systemImage: "gearshape", action: openSettingsWindow)
+                Button("设置...", systemImage: "gearshape", action: openGeneralSettings)
                     .buttonStyle(.borderless)
                     .controlSize(.small)
+                    .keyboardShortcut(",", modifiers: .command)
+                    .help("打开设置 (⌘,)")
 
                 Button("退出", systemImage: "power", action: viewModel.quitApp)
                     .buttonStyle(.borderless)
                     .controlSize(.small)
                     .foregroundStyle(.secondary)
+                    .keyboardShortcut("q", modifiers: .command)
+                    .help("退出应用 (⌘Q)")
             }
         }
-        .padding(14)
-        .frame(width: 320)
+        .padding(12)
+        .frame(width: 268)
         .task {
             viewModel.start()
         }
     }
 
-    private func diagnosticsSummary(_ report: DiagnosticsReport) -> some View {
-        HStack(spacing: 8) {
-            Label(
-                report.directProbe.reachable ? "直连正常" : "直连异常",
-                systemImage: report.directProbe.reachable ? "checkmark.circle.fill" : "xmark.circle.fill"
-            )
-            .font(.caption2)
-            .foregroundStyle(report.directProbe.reachable ? .green : .red)
-
-            if let ms = report.directProbe.latencyMs {
-                Text("\(String(format: "%.0f", ms)) ms")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
-
-            Spacer()
-
-            Label(
-                report.stackProbe.reachable ? "系统栈正常" : "系统栈超时",
-                systemImage: report.stackProbe.reachable ? "checkmark.circle.fill" : "exclamationmark.circle.fill"
-            )
-            .font(.caption2)
-            .foregroundStyle(report.stackProbe.reachable ? .green : .orange)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(.quaternary.opacity(0.35), in: .rect(cornerRadius: 8))
+    private func openGeneralSettings() {
+        openSettingsWindow(tab: .general)
     }
 
-    private func openSettingsWindow() {
+    private func openDetailsTab() {
+        openSettingsWindow(tab: .details)
+    }
+
+    private func openSettingsWindow(tab: SettingsTab) {
+        viewModel.selectedSettingsTab = tab
         viewModel.settingsWindowHelper.prepareToOpenSettings()
         openSettings()
         viewModel.settingsWindowHelper.focusSettingsWindowAfterOpening()

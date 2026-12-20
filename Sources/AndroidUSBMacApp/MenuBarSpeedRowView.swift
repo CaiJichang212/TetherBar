@@ -5,8 +5,8 @@ struct MenuBarSpeedRowView: View {
     let metrics: TrafficMetrics
 
     var body: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 6) {
+        HStack(spacing: 8) {
+            HStack(spacing: 5) {
                 Image(systemName: "arrow.down")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.blue)
@@ -16,10 +16,14 @@ struct MenuBarSpeedRowView: View {
                     Text(SpeedFormatter.formatBytesPerSecond(metrics.rxBytesPerSecond))
                         .font(.system(.callout, design: .monospaced).weight(.semibold))
                         .monospacedDigit()
-                    Text("总计 \(SpeedFormatter.formatTotalBytes(metrics.totalRxBytes))")
-                        .font(.caption2)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    Text("已下载 \(SpeedFormatter.formatTotalBytes(metrics.totalRxBytes))")
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -27,7 +31,7 @@ struct MenuBarSpeedRowView: View {
             Divider()
                 .frame(height: 26)
 
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 Image(systemName: "arrow.up")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.green)
@@ -37,15 +41,19 @@ struct MenuBarSpeedRowView: View {
                     Text(SpeedFormatter.formatBytesPerSecond(metrics.txBytesPerSecond))
                         .font(.system(.callout, design: .monospaced).weight(.semibold))
                         .monospacedDigit()
-                    Text("总计 \(SpeedFormatter.formatTotalBytes(metrics.totalTxBytes))")
-                        .font(.caption2)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    Text("已上传 \(SpeedFormatter.formatTotalBytes(metrics.totalTxBytes))")
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 10))
         .accessibilityElement(children: .combine)

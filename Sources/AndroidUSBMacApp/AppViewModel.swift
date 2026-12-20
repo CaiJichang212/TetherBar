@@ -21,6 +21,7 @@ final class AppViewModel {
     var dnsChoice: DNSPolicyChoice = DNSPolicyChoice(policy: AppConfig.default.dnsPolicy)
     var customDNSInput: String = ""
     var customADBPathInput: String = ""
+    var selectedSettingsTab: SettingsTab = .general
 
     let isPreviewMode: Bool
     let settingsWindowHelper = SettingsWindowHelper()
@@ -62,42 +63,91 @@ final class AppViewModel {
     }
 
     var phaseTitle: String {
+        if !config.enabled {
+            return "已暂停"
+        }
         switch snapshot.phase {
         case .idle:
-            return "未连接"
+            return "未连接手机"
         case .deviceDetected:
-            return "已检测到设备"
+            return "已发现手机"
         case .waitingUserToggle:
-            return "等待开启 USB 共享"
+            return "等待开启 USB 网络共享"
         case .adbTriggering:
-            return "正在尝试 ADB 开启"
+            return "正在自动开启 USB 网络共享"
         case .negotiatingLink:
-            return "正在协商 USB 链路"
+            return "正在连接手机"
         case .configuringNetwork:
-            return "正在配置网络与 DNS"
+            return "正在接入网络"
         case .connected:
-            return "已通过 USB 连接网络"
+            return "已连接 USB 网络"
         case .disconnecting:
-            return "正在安全断开"
+            return "正在断开连接"
         case .error:
-            return "连接异常"
+            return "连接出现问题"
         }
     }
 
     var phaseSubtitle: String {
         if !config.enabled {
-            return "已暂停接管"
+            return "打开右侧开关即可恢复 USB 网络共享"
         }
         if isPreviewMode {
-            return isHelperConnected ? "预览模式 · 守护进程就绪" : "预览模式"
+            if let deviceName = snapshot.deviceName, !deviceName.isEmpty {
+                return deviceName
+            }
+            return "预览模式 · 用数据线连接 Android 手机"
         }
         if !isHelperConnected {
-            return "等待守护进程连接"
+            return "后台服务未启动"
         }
         if let deviceName = snapshot.deviceName, !deviceName.isEmpty {
             return deviceName
         }
-        return "插入 Android 手机并开启 USB 网络共享"
+        return "用数据线连接 Android 手机"
+    }
+
+    var transitioningHint: String {
+        switch snapshot.phase {
+        case .deviceDetected:
+            return "已识别手机，正在准备连接…"
+        case .adbTriggering:
+            return "正在尝试自动开启手机「USB 网络共享」…"
+        case .negotiatingLink:
+            return "已识别手机，正在建立连接…"
+        case .configuringNetwork:
+            return "正在为 Mac 配置网络，请稍候…"
+        case .disconnecting:
+            return "正在安全断开并恢复网络…"
+        default:
+            return "正在处理中，请稍候…"
+        }
+    }
+
+    var isUSBPrimaryRoute: Bool {
+        snapshot.interfaceName != nil && snapshot.interfaceName == snapshot.primaryInterface
+    }
+
+    var friendlyPrimaryRouteText: String {
+        if isUSBPrimaryRoute {
+            return "手机 USB 优先"
+        }
+        if snapshot.primaryInterface != nil {
+            return "其他网络优先"
+        }
+        return "正在切换…"
+    }
+
+    var friendlyProxySummary: String {
+        if let primaryTUN = snapshot.primaryTUNInterface {
+            let trimmedOwner = primaryTUN.ownerName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            var result = trimmedOwner.isEmpty ? "运行中" : trimmedOwner
+            if snapshot.activeTUNInterfaces.count > 1 {
+                result += " 等 \(snapshot.activeTUNInterfaces.count) 个"
+            }
+            return result
+        }
+        return "直连"
     }
 
     var protocolBadgeText: String? {
@@ -116,7 +166,7 @@ final class AppViewModel {
     var pfProtectionLabel: String {
         switch snapshot.pfAnchorStatus {
         case .active:
-            return "已开启（防公网 IPv6 泄漏）"
+            return "已开启（\(IPCConstants.pfAnchorName)）"
         case .inactive:
             return "未激活"
         case .error:
@@ -173,7 +223,7 @@ final class AppViewModel {
         Task {
             let ok = await ipcClient.send(.setEnabled(enabled))
             if !ok {
-                statusMessage = "未连接到守护进程，已暂存设置。"
+                statusMessage = "未连接到后台服务，已暂存设置。"
             }
         }
     }
@@ -243,7 +293,7 @@ final class AppViewModel {
             let ok = await ipcClient.send(.runDiagnostics)
             if !ok {
                 self.isRunningDiagnostics = false
-                self.statusMessage = "未连接到守护进程，无法运行诊断。"
+                self.statusMessage = "未连接到后台服务，无法运行诊断。"
             }
         }
     }
@@ -266,11 +316,18 @@ final class AppViewModel {
             let ok = await ipcClient.send(.resetNetworkState)
             self.isResettingNetwork = false
             if ok {
-                self.statusMessage = "已向守护进程发送网络状态重置指令。"
+                self.statusMessage = "已向后台服务发送网络状态重置指令。"
             } else {
-                self.statusMessage = "未连接到守护进程，无法重置网络。"
+                self.statusMessage = "未连接到后台服务，无法重置网络。"
             }
         }
+    }
+
+    func copyConnectionDetailsToPasteboard() {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(buildDiagnosticLogText(), forType: .string)
+        statusMessage = "已复制连接详情到剪贴板。"
     }
 
     func exportDiagnosticLog() {
