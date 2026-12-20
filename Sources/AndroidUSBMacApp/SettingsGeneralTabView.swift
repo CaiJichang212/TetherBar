@@ -3,10 +3,9 @@ import SwiftUI
 
 struct SettingsGeneralTabView: View {
     @Bindable var viewModel: AppViewModel
-    let onHeightChange: (CGFloat) -> Void
 
     var body: some View {
-        ScrollView {
+        SettingsFittingFormLayout {
             Form {
                 Section("基础") {
                     Toggle("开机自动启动", isOn: $viewModel.launchAtLogin)
@@ -77,16 +76,9 @@ struct SettingsGeneralTabView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-            }
-            .formStyle(.grouped)
-            .scrollDisabled(true)
-            .fixedSize(horizontal: false, vertical: true)
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                proxy.size.height
-            } action: { newHeight in
-                onHeightChange(newHeight)
-            }
         }
+        .formStyle(.grouped)
         .scrollBounceBehavior(.basedOnSize)
+        }
     }
 }

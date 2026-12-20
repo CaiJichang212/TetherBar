@@ -3,7 +3,6 @@ import SwiftUI
 
 struct SettingsDetailsTabView: View {
     let viewModel: AppViewModel
-    let onHeightChange: (CGFloat) -> Void
 
     private var statusDotColor: Color {
         if !viewModel.config.enabled {
@@ -22,8 +21,7 @@ struct SettingsDetailsTabView: View {
     }
 
     var body: some View {
-        ScrollView {
-            Form {
+        Form {
                 Section("设备与网络") {
                     LabeledContent("连接状态") {
                         HStack(spacing: 6) {
@@ -52,7 +50,8 @@ struct SettingsDetailsTabView: View {
                     LabeledContent("传输协议") {
                         if let badge = viewModel.protocolBadgeText {
                             Text(badge)
-                                .font(.caption.weight(.semibold))
+                                .font(.caption)
+                                .bold()
                                 .foregroundStyle(.blue)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 2)
@@ -110,7 +109,7 @@ struct SettingsDetailsTabView: View {
                                 .foregroundStyle(.secondary)
                         } else {
                             VStack(alignment: .trailing, spacing: 4) {
-                                ForEach(viewModel.snapshot.activeTUNInterfaces, id: \.self) { info in
+                                ForEach(viewModel.snapshot.activeTUNInterfaces, id: \.interfaceName) { info in
                                     VStack(alignment: .trailing, spacing: 1) {
                                         Text(info.displayLabel)
                                             .textSelection(.enabled)
@@ -133,25 +132,7 @@ struct SettingsDetailsTabView: View {
                     }
                 }
 
-                if viewModel.isConnected || viewModel.metrics.totalRxBytes > 0 || viewModel.metrics.totalTxBytes > 0 {
-                    Section("流量统计") {
-                        LabeledContent("实时速率") {
-                            Text("↓ \(SpeedFormatter.formatBytesPerSecond(viewModel.metrics.rxBytesPerSecond))  ↑ \(SpeedFormatter.formatBytesPerSecond(viewModel.metrics.txBytesPerSecond))")
-                                .font(.system(.body, design: .monospaced))
-                                .textSelection(.enabled)
-                        }
-
-                        LabeledContent("累计流量") {
-                            Text("下载 \(SpeedFormatter.formatTotalBytes(viewModel.metrics.totalRxBytes)) · 上传 \(SpeedFormatter.formatTotalBytes(viewModel.metrics.totalTxBytes))")
-                                .textSelection(.enabled)
-                        }
-
-                        LabeledContent("数据包") {
-                            Text("接收 \(viewModel.metrics.rxPackets) · 发送 \(viewModel.metrics.txPackets)" + (viewModel.metrics.drops > 0 ? " · 丢包 \(viewModel.metrics.drops)" : ""))
-                                .textSelection(.enabled)
-                        }
-                    }
-                }
+                SettingsTrafficSectionView(viewModel: viewModel)
 
                 Section("双探针诊断") {
                     if let report = viewModel.diagnosticsReport {
@@ -213,9 +194,10 @@ struct SettingsDetailsTabView: View {
                                 Label("运行网络检测", systemImage: "stethoscope")
                             }
                         }
-                        .disabled(viewModel.isRunningDiagnostics)
+                        .disabled(!viewModel.canRunDiagnostics)
                         .keyboardShortcut("r", modifiers: .command)
-                        .help("运行网络检测 (⌘R)")
+                        .help(viewModel.canRunDiagnostics ? "运行网络检测 (⌘R)" : "请先启用服务并确保后台服务已启动")
+                        .accessibilityLabel("运行网络检测")
 
                         Spacer()
 
@@ -230,16 +212,12 @@ struct SettingsDetailsTabView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-            }
-            .formStyle(.grouped)
-            .scrollDisabled(true)
-            .fixedSize(horizontal: false, vertical: true)
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                proxy.size.height
-            } action: { newHeight in
-                onHeightChange(newHeight)
-            }
         }
+        .formStyle(.grouped)
         .scrollBounceBehavior(.basedOnSize)
+        .frame(
+            width: SettingsFittingFormLayout.windowWidth,
+            height: SettingsFittingFormLayout.detailsViewportHeight
+        )
     }
 }

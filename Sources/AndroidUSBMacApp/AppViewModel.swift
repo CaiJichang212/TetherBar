@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import ServiceManagement
 import SharedIPC
+import SwiftUI
 
 @MainActor
 @Observable
@@ -243,12 +244,20 @@ final class AppViewModel {
     func refreshADBStatus() async {
         let customPath = config.customADBPath
         let detected = await adbController.detectADB(customPath: customPath)
-        adbStatus = detected
+        if adbStatus != detected {
+            adbStatus = detected
+        }
     }
 
     func setStatusMessage(_ message: String?, for tab: SettingsTab?) {
-        statusMessage = message
-        statusMessageTab = message == nil ? nil : tab
+        let nextTab = message == nil ? nil : tab
+        guard statusMessage != message || statusMessageTab != nextTab else { return }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            statusMessage = message
+            statusMessageTab = nextTab
+        }
     }
 
     func statusMessage(for tab: SettingsTab) -> String? {
@@ -259,8 +268,7 @@ final class AppViewModel {
     }
 
     func clearStatusMessage() {
-        statusMessage = nil
-        statusMessageTab = nil
+        setStatusMessage(nil, for: nil)
     }
 
     func setEnabled(_ enabled: Bool) {
@@ -296,6 +304,36 @@ final class AppViewModel {
         let updatedConfig = config
         Task {
             _ = await ipcClient.send(.updateConfig(updatedConfig))
+        }
+    }
+
+    func selectCustomADBExecutable() {
+        let panel = NSOpenPanel()
+        panel.title = "选择 adb 可执行文件"
+        panel.prompt = "选择"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.treatsFilePackagesAsDirectories = true
+
+        let trimmedInput = customADBPathInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        let expandedInput = (trimmedInput as NSString).expandingTildeInPath
+        var isDirectory: ObjCBool = false
+        if !expandedInput.isEmpty,
+           FileManager.default.fileExists(atPath: expandedInput, isDirectory: &isDirectory) {
+            panel.directoryURL = isDirectory.boolValue
+                ? URL(fileURLWithPath: expandedInput, isDirectory: true)
+                : URL(fileURLWithPath: expandedInput).deletingLastPathComponent()
+        } else if let resolvedPath = adbStatus.resolvedPath, !resolvedPath.isEmpty {
+            panel.directoryURL = URL(fileURLWithPath: resolvedPath).deletingLastPathComponent()
+        }
+
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        if customADBPathInput == url.path {
+            pushConfig()
+        } else {
+            customADBPathInput = url.path
         }
     }
 
