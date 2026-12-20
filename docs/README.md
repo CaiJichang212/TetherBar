@@ -14,7 +14,7 @@
 | 文档 | 用途 |
 | :--- | :--- |
 | [runbooks/phase0-verification.md](runbooks/phase0-verification.md) | 编码前最小可行性验证步骤（`feth` 160B `ioctl`、Android 真机描述符、`SCPreferences` 原生 DHCP 与 TUN 代理联调） |
-| [retrospective.md](retrospective.md) | **实施进度、真机排障与复盘沉淀**（Waves 1–4 进展、6 大真实故障与 XNU 坑位、可复用经验清单） |
+| [retrospective.md](retrospective.md) | **实施进度、真机排障与复盘沉淀**（Phase 0–1 XNU 底层故障、v1.0 开源通用化与 TUN 重构复盘、可复用工程/开源 Checklist） |
 
 ## 3. 历史归档 (`archive/` — 只读溯源)
 
@@ -26,7 +26,13 @@
 | [archive/arch-review-v1.md](archive/arch-review-v1.md) | `技术架构核验报告.md` | 架构 v1.0 一轮实机核验报告 |
 | [archive/arch-review-v2.md](archive/arch-review-v2.md) | `技术架构核验报告2.md` | 架构 v2.0 二轮实机核验报告 |
 
-## 4. `architecture.md` 章节 → 代码模块映射
+## 4. 待审核方案 (`proposals/`)
+
+| 文档 | 状态 | 用途 |
+| :--- | :---: | :--- |
+| [proposals/ui-optimization-plan.md](proposals/ui-optimization-plan.md) | 已实施 | `AndroidUSBMacApp` 面向普通用户的 UI 精简、去术语化与三标签页设置重构方案 |
+
+## 5. `architecture.md` 章节 → 代码模块映射
 
 | 架构章节 | 对应源码目录 / 文件 |
 | :--- | :--- |
