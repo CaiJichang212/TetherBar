@@ -13,7 +13,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/releases"><img src="https://img.shields.io/badge/Version-v1.2-blue?style=flat-square" alt="Version" /></a>
+    <a href="https://github.com/CaiJichang212/Android-USB-Mac/releases"><img src="https://img.shields.io/badge/Version-v1.3-blue?style=flat-square" alt="Version" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License" /></a>
     <a href="https://github.com/CaiJichang212/Android-USB-Mac/actions/workflows/ci.yml"><img src="https://github.com/CaiJichang212/Android-USB-Mac/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <img src="https://img.shields.io/badge/macOS-15.0%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 15.0+" />
@@ -186,6 +186,7 @@ Android-USB-Mac/
 
 | Version | Highlights |
 | :--- | :--- |
+| **`v1.3`** | Refactored Settings window sizing with a custom `SettingsFittingFormLayout` to eliminate tab/disclosure height jitter; extracted ADB config row and traffic section subviews, added a native file picker for custom `adb` executables, and improved monospaced digit rendering, diagnostics button gating, and animation-free status message updates |
 | **`v1.2`** | Simplified menu bar popover and split Settings into three tabs (General / Details / Advanced); refined paused/disconnected states, diagnostics banner and warning deduplication, per-tab status messages, and detailed ADB auto-trigger failure guidance |
 | **`v1.0.2`** | Added user-friendly bilingual READMEs with live screenshots while preserving developer editions (`README_DEV.md` / `README_DEV_EN.md`) |
 | **`v1.0.1`** | Added app icon and DMG packaging script for streamlined installation |
