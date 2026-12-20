@@ -1,11 +1,11 @@
 <div align="center">
-  <img src="./Packaging/AppIcon.png" width="96" height="96" alt="Android-USB-Mac Icon" />
+  <img src="./Packaging/AppIcon.png" width="96" height="96" alt="Android-USB-Mac 图标" />
   <h1>Android-USB-Mac</h1>
   <p>
-    <strong>纯用户态 macOS 菜单栏 USB 网络共享工具 · 免 kext、免关 SIP、零冲突兼容任意 TUN 代理与 VPN</strong>
+    <strong>一根数据线，把安卓手机流量稳稳共享给 Mac</strong>
   </p>
   <p>
-    <em>Pure user-space macOS menu bar app for Android USB tethering (RNDIS &amp; CDC-NCM) — zero kext, zero SIP changes, clean TUN VPN coexistence.</em>
+    不用开烫手又掉线的无线热点 · 不用关系统安全保护 · 开着代理 / VPN 也能直接用
   </p>
 
   <p>
@@ -13,203 +13,110 @@
   </p>
 
   <p>
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/releases"><img src="https://img.shields.io/badge/Version-v1.0.1-blue?style=flat-square" alt="Version" /></a>
-    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License" /></a>
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/actions/workflows/ci.yml"><img src="https://github.com/CaiJichang212/Android-USB-Mac/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-    <img src="https://img.shields.io/badge/macOS-15.0%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 15.0+" />
-    <img src="https://img.shields.io/badge/Swift-6.1%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6.1+" />
+    <a href="https://github.com/CaiJichang212/Android-USB-Mac/releases/latest"><img src="https://img.shields.io/badge/下载最新版-v1.0.2-blue?style=flat-square" alt="Download v1.0.2" /></a>
+    <img src="https://img.shields.io/badge/支持系统-macOS%2015%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 15+" />
+    <a href="./LICENSE"><img src="https://img.shields.io/badge/开源免费-MIT-green?style=flat-square" alt="MIT License" /></a>
     <a href="https://github.com/CaiJichang212/Android-USB-Mac/stargazers"><img src="https://img.shields.io/github/stars/CaiJichang212/Android-USB-Mac?style=flat-square&logo=github" alt="GitHub Stars" /></a>
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/network/members"><img src="https://img.shields.io/github/forks/CaiJichang212/Android-USB-Mac?style=flat-square&logo=git" alt="GitHub Forks" /></a>
   </p>
 
   <p>
-    <a href="#features">核心特性</a> •
-    <a href="#architecture">架构流程</a> •
-    <a href="#benchmarks">方案对比</a> •
-    <a href="#quick-start">快速开始</a> •
-    <a href="#dns-presets">DNS 策略</a> •
-    <a href="#security">安全模型</a> •
-    <a href="#cli-reference">目录与脚本</a> •
-    <a href="#releases">版本演进</a> •
-    <a href="#license">开源协议</a>
+    <a href="#why">为什么用它</a> •
+    <a href="#screenshots">运行截图</a> •
+    <a href="#features">实用功能</a> •
+    <a href="#download">下载与使用</a> •
+    <a href="#faq">常见问题</a> •
+    <a href="#dev-docs">开发者文档</a>
   </p>
 </div>
 
 ---
 
-> **一句话定位**：连接 Android 手机 USB 共享网络 → 经静态链接 `libusb-1.0.a` 与 `feth/BPF` 桥接 → 注册标准 macOS 以太网服务（`ServiceOrder[0]`），实现与 Mihomo/Clash、Surge、sing-box、WireGuard、Tailscale 及直连模式的零冲突共存。
+Mac 原生不支持安卓手机的 USB 网络共享（插上数据线没反应），而开手机 Wi-Fi 热点又**费电、发烫、容易断流**。
+
+**Android-USB-Mac** 是一款小巧的 macOS 菜单栏工具，帮你在 **不折腾系统、不装危险驱动** 的前提下，通过 USB 数据线稳定使用安卓手机网络——同时还能给手机顺便充电。
+
+> **想看架构原理、源码编译与安全细节？** 请查阅 [开发者 / 专业版 README（README_DEV.md）](./README_DEV.md)（[English](./README_DEV_EN.md)）。
+
+<a id="why"></a>
+## ✨ 为什么选择 Android-USB-Mac？
+
+| 你平时遇到的烦恼 | 使用 Android-USB-Mac 之后 |
+| :--- | :--- |
+| 开手机 Wi-Fi 热点发烫、掉电快、网速不稳 | **插线即用**：有线传输更稳、延迟更低，边用网边给手机充电 |
+| 网上老教程要装内核驱动、关 SIP、改启动安全 | **零系统入侵**：不装 `.kext` 驱动、不用关 SIP，Mac 系统保持原生安全 |
+| 一连 USB 共享，Wi-Fi 或代理软件就断网打架 | **完美兼容 VPN / 代理**：不改动你的 Wi-Fi 设置，与 Clash / FlClash / Mihomo、Surge、sing-box、WireGuard、Tailscale 和平共处 |
+| 不知道网速多快、VPN 有没有生效、是不是漏流量 | **状态一目了然**：菜单栏实时显示上下行网速、累计流量、当前出口与代理状态，一键运行网络诊断 |
+| 拔掉手机后网络设置留一堆垃圾 | **干净省心**：拔线自动清理，退出或卸载不留残留配置 |
+
+<a id="screenshots"></a>
+## 📸 运行截图
+
+| 菜单栏状态面板 | 偏好设置 |
+| :---: | :---: |
+| <img src="./asset/运行截图1.png" width="320" alt="Android-USB-Mac 菜单栏状态面板：实时网速、总流量、RNDIS 设备、VPN TUN 状态与 IPv6 防护" /> | <img src="./asset/运行截图2.png" width="320" alt="Android-USB-Mac 设置窗口：通用选项、DNS 策略、IPv6 防泄漏与可选 ADB 自动触发" /> |
+| 实时查看连接状态、网速与总流量、USB 网卡及当前生效的 VPN/代理（图中为 FlClash） | 自由配置开机自启、网络优先级、国内/海外 DNS 策略、IPv6 防泄漏与 ADB 自动开启共享 |
 
 <a id="features"></a>
-## ✨ 核心特性
+## 🎯 它支持哪些实用功能？
 
-- **纯用户态，零内核入侵**：无需 `.kext` 内核扩展、无需关闭 SIP、无需降低启动安全策略，也无需申请商业 DriverKit 授权。
-- **双协议支持（RNDIS + CDC-NCM）**：Android USB RNDIS 经静态 `libusb-1.0.a` + macOS `feth` / `/dev/bpf*` 虚拟以太网对桥接；原生 `AppleUSBNCM`（CDC-NCM）直接纳管，同时自动排除 Apple 设备与 USB-C 网卡扩展坞。
-- **标准 L2 以太网服务**：通过 `SCPreferences` 写全三元组（含 `__LINK__`）注册为 `ServiceOrder[0]` 标准以太网服务，绝不关闭、重置或改写内置 Wi-Fi 与其他物理网卡。
-- **通用 VPN / TUN 零冲突共存**：动态识别活跃 `utun` 接口（分流或默认路由）并自动归属所属应用/服务；仅使用作用域受限的 `pf` 子锚点 `com.apple/com.androidusbmac` 防私网 DNS 旁路与可选 IPv6 泄漏，绝不调用 `pfctl -d`。
-- **灵活 DNS 预设**：内置区域感知默认公网 DNS（**Global** `1.1.1.1 / 8.8.8.8`、**China** `223.5.5.5 / 119.29.29.29`）、**Device DHCP** 与 **Custom IPv4** 四种模式。
-- **可选 ADB 自动触发**：复用用户现有的 `~/.android/adbkey` 在用户态尝试自动开启手机 USB 网络共享，带冷却保护；若系统限制则优雅回退至手动开启提示。
-- **原子清理与快照自愈**：基于根用户专属 `state.json` 在拔线、休眠唤醒或守护进程异常重启后自动清理虚拟网卡、`SCPreferences` 服务与 `pf` 规则。
+- **原生菜单栏，不占桌面**：常驻顶部状态栏，随点随看，连接状态与网速清晰直观。
+- **主流安卓手机通用**：同时支持安卓常用的 RNDIS 与 CDC-NCM 两种 USB 网络共享协议，自动识别你的手机，不会误碰 USB 扩展坞或 Apple 设备。
+- **VPN / 代理玩家友好**：自动识别当前正在运行的 TUN 代理或 VPN，内置 **中国公网 / 海外公网 / 手机默认 / 自定义** 四种 DNS 策略，并可开启 **IPv6 防泄漏保护**。
+- **一键网络诊断**：连上但打不开网页？点一下「运行诊断」，快速帮你定位是连接、DNS 还是代理出口的问题。
+- **贴心自动化**：支持 **开机自动启动**、**保持 USB 为最高网络优先级**；如果你装有 ADB，还可以开启 **自动打开手机 USB 共享**，省去每次掏手机点开关的麻烦。
 
----
+<a id="download"></a>
+## 🚀 下载与快速使用
 
-<a id="architecture"></a>
-## 📐 架构与工作流
+### 方式一：直接下载安装包（推荐）
 
-```mermaid
-flowchart LR
-    Phone["Android Phone\nUSB RNDIS / CDC-NCM"] --> Bridge["CRNDISBridge (C17)\nstatic libusb-1.0.a"]
-    Bridge -->|"feth / BPF"| NetCfg["HelperDaemon (root)\nSCPreferences + pf anchor"]
-    NetCfg -->|"ServiceOrder[0]"| OS["macOS Network Stack\nDirect / Any TUN VPN"]
-    App["AndroidUSBMacApp\nSwiftUI MenuBar"] <-->|"UNIX IPC\nLOCAL_PEERCRED"| NetCfg
-```
+前往 **[GitHub Releases 下载 v1.0.2](https://github.com/CaiJichang212/Android-USB-Mac/releases/latest)**，下载适合你 Mac 的 `.dmg` 安装包。
 
----
+### 3 步开始使用
 
-<a id="benchmarks"></a>
-## ⚡ 方案对比
+1. **安装应用**：打开下载好的 `.dmg`，将 `Android-USB-Mac` 拖入「应用程序」文件夹并打开（首次使用需要一次管理员权限安装辅助组件）。
+2. **连接手机**：用支持数据传输的 USB 线连接安卓手机和 Mac。
+3. **开启共享**：在手机上打开「设置 → 热点与网络共享 → **USB 网络共享**」（如果已配置 ADB 自动触发，这一步会自动尝试完成）。
 
-| 维度 | 传统驱动 / 隧道方案 | Android-USB-Mac |
-| :--- | :--- | :--- |
-| **内核与安全性** | 依赖已废弃 `.kext`，常需关闭 SIP 或降级启动安全 | 纯用户态实现，免 `.kext`、免关 SIP、免商业 DriverKit |
-| **现有物理网卡** | 常需手动关闭 Wi-Fi 或修改物理网卡路由 | 零修改内置 Wi-Fi（`en0`/`en1`）及其他有线网卡 |
-| **TUN 代理 / VPN 兼容** | 自建 `utun` 易与 Surge/Mihomo/WireGuard 抢路由与 DNS | 标准 `feth` L2 以太网服务 + 作用域 `pf` 子锚点零冲突共存 |
-| **root Helper 供应链** | 动态链接用户可写 `libusb.dylib` 存在提权风险 | 静态链接 `libusb-1.0.a`，构建与 CI 强制 `otool -L` 校验 |
-| **异常退出恢复** | 残留虚拟接口、失效服务或破坏全局 `pf` 状态 | `state.json` 快照自愈，`pfctl -X <token>` 引用计数回滚 |
+几秒后，菜单栏图标变绿并显示「**已通过 USB 连接网络**」，就可以开始冲浪了！
 
----
+> **系统要求**：macOS 15.0（Sequoia）及以上，支持 Apple Silicon（M 系列）与 Intel Mac。
 
-<a id="quick-start"></a>
-## 🚀 快速开始
-
-### 1. 环境准备
-
-- **系统**：macOS 15.0+（Sequoia），支持 Apple Silicon（`arm64`）与 Intel（`x86_64`）
-- **工具链**：Xcode 16.3+ / Swift 6.1+
-- **依赖**：`libusb`（提供静态库 `libusb-1.0.a`）与可选的 `adb`（`brew install android-platform-tools`）
-
-```bash
-brew install libusb
-```
-
-### 2. 构建并打包应用
-
-```bash
-# 可选：运行单元测试
-swift test
-
-# 编译 Release 并打包到 /Applications/AndroidUSBMac.app
-Packaging/bundle-app.sh
-```
-
-### 3. 安装特权 Helper（一次性 `sudo`）
-
-```bash
-sudo Packaging/install-helper.sh
-```
-
-### 4. 启动使用
-
-```bash
-open /Applications/AndroidUSBMac.app
-```
-
-用数据线连接 Android 手机并开启 **USB 网络共享**，菜单栏将自动建立连接并展示 IPv4、主路由及活跃 TUN 接口状态。
-
-> **自定义签名与卸载**：
-> 使用开发者证书签名可执行 `SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" Packaging/bundle-app.sh --arch universal --version 1.0`。
-> 完整卸载请运行 `sudo Packaging/uninstall-helper.sh && rm -rf /Applications/AndroidUSBMac.app`。
-
----
-
-<a id="dns-presets"></a>
-## 🌐 DNS 策略预设
-
-使用基于 TUN 的代理/VPN 客户端时，手机 DHCP 下发的私网 DNS（如 `192.168.x.1`）往往会绕过分流 TUN。你可以在应用 **Settings** 中切换以下预设：
-
-| 预设 | DNS 服务器 | 推荐场景 |
-| :--- | :--- | :--- |
-| **Global Public DNS** | `1.1.1.1`, `8.8.8.8` | 非 `CN` 地区默认；兼容 TUN VPN/代理与直连 |
-| **China Public DNS** | `223.5.5.5`, `119.29.29.29` | `CN` 地区默认；低延迟国内解析并兼容 TUN DNS 劫持 |
-| **Device DHCP** | 继承手机 DHCP 下发 | 直连共享且希望沿用运营商或手机 DNS 时 |
-| **Custom** | 自定义 IPv4 列表 | 企业内网 DNS、Pi-hole 或私有解析服务 |
-
----
-
-<a id="security"></a>
-## 🔒 安全与权限模型
-
-- **双进程权限隔离**：无特权菜单栏应用 `AndroidUSBMacApp` 与 root `launchd` 守护进程 `HelperDaemon` 严格分离。
-- **静态链接校验**：`HelperDaemon` 仅允许依赖 `/usr/lib/*` 与 `/System/Library/*`（构建、打包与 CI 均执行 `otool -L` 门禁）。
-- **IPC 对端鉴权**：`peer_auth.c` 通过 `SOL_LOCAL` + `LOCAL_PEERCRED`、活跃控制台用户与 `admin` 组校验每一次连接。
-- **受控防火墙边界**：仅操作 `com.apple/com.androidusbmac` `pf` 子锚点并持有引用计数 Token，绝不执行 `pfctl -d`。
-
-完整威胁模型与漏洞披露流程见 [SECURITY.md](./SECURITY.md)。
-
----
-
-<a id="cli-reference"></a>
-## 🔧 打包脚本与目录结构
+<a id="faq"></a>
+## ❓ 常见问题
 
 <details>
-<summary><strong>点击展开：打包/安装脚本参数与仓库目录树</strong></summary>
-
-| 脚本 | 常用参数 / 作用 |
-| :--- | :--- |
-| `Packaging/bundle-app.sh` | `--arch host\|arm64\|x86_64\|universal` `--output <dir>` `--version <ver>` — 构建并打包 `.app` |
-| `Packaging/install-helper.sh` | `[--helper <path>]` — 安装并启动 `com.androidusbmac.helper` |
-| `Packaging/uninstall-helper.sh` | 停止守护进程、执行 `--cleanup-only`、清理 `pf` 子锚点与残留文件 |
-
-```text
-Android-USB-Mac/
-├── Package.swift               # SwiftPM 清单（Swift 6.1, macOS 15+, C17, 动态解析 libusb 前缀）
-├── Sources/
-│   ├── CRNDISBridge/           # C17 静态库：RNDIS、异步 libusb、feth/BPF、peer_auth、TUN 归属查询
-│   ├── SharedIPC/              # 长度前缀 JSON 帧与共享模型（Codable, Sendable, Equatable）
-│   ├── HelperDaemonCore/       # 特权守护进程核心（Swift 6.1 Actor、SCPreferences、pf、双探针）
-│   ├── HelperDaemon/           # launchd @main 入口
-│   ├── AndroidUSBMacApp/       # SwiftUI MenuBarExtra 应用与可选 ADB 触发
-│   └── RNDISBridgeCLI/         # 数据面独立 CLI PoC 工具
-├── Tests/                      # CRNDISBridgeTests / SharedIPCTests / HelperDaemonTests
-├── Packaging/                  # Info.plist、launchd plist 与打包/安装/卸载脚本
-├── docs/                       # 需求文档、v3.0 架构文档、验证手册与 XNU 排障沉淀
-├── experiments/phase0/         # 最小硬件与内核验证实验
-├── SECURITY.md                 # 安全模型与漏洞反馈指南
-└── LICENSE                     # MIT 开源协议
-```
-
+<summary><strong>1. 需要关闭 Mac 的 SIP（系统完整性保护）吗？</strong></summary>
+<p>不需要。Android-USB-Mac 完全在用户态运行，不安装内核驱动，也无需降低系统安全等级。</p>
 </details>
 
----
+<details>
+<summary><strong>2. 使用时需要手动关闭 Mac 的 Wi-Fi 吗？</strong></summary>
+<p>不需要。应用绝不会关闭或修改你的 Wi-Fi 和其他物理网卡设置。开启「保持 USB 为最高网络优先级」后，Mac 会自动优先走手机 USB 网络。</p>
+</details>
 
-<a id="releases"></a>
-## 📈 版本演进
+<details>
+<summary><strong>3. 为什么国内和海外上网需要选不同的 DNS？</strong></summary>
+<p>不同地区的 DNS 解析速度不同，且在开启代理/VPN 时，手机下发的内网 DNS 有时会导致分流异常。国内用户推荐使用默认的「中国公网（223.5.5.5, 119.29.29.29）」，海外用户推荐使用「全球公网（1.1.1.1, 8.8.8.8）」。</p>
+</details>
 
-| 版本 | 核心里程碑 |
-| :--- | :--- |
-| **`v1.0`** | 首个完整正式版：RNDIS/CDC-NCM 双协议用户态桥接、通用 TUN 归属检测与多区域双探针、四种 DNS 策略预设、静态 `libusb-1.0.a` 供应链加固、`SCPreferences` 与 `pf` 子锚点原子清理自愈、双语文档与 GitHub Actions macOS 15 CI |
+<details>
+<summary><strong>4. 以后不想用了怎么彻底卸载？</strong></summary>
+<p>使用源码包中的卸载脚本 <code>sudo Packaging/uninstall-helper.sh</code>，再删除 <code>/Applications/AndroidUSBMac.app</code> 即可清理干净，不留残留。</p>
+</details>
 
-相关文档：[docs/README.md](./docs/README.md) · [docs/requirements.md](./docs/requirements.md) · [docs/architecture.md](./docs/architecture.md) · [docs/retrospective.md](./docs/retrospective.md)
+<a id="dev-docs"></a>
+## 🔧 开发者与专业文档
 
----
+如果你是开发者，想了解本项目的技术架构、静态链接校验、安全模型、打包脚本，或从源码自行编译运行，请阅读：
 
-## 🤝 参与贡献与支持
-
-运行本地测试与构建检查：
-
-```bash
-swift test
-swift build -c release --product AndroidUSBMacApp
-swift build -c release --product HelperDaemon
-```
-
-如果这个项目对你有帮助，欢迎点一颗 **Star ⭐** 支持持续迭代！
-
-[![Star History Chart](https://api.star-history.com/svg?repos=CaiJichang212/Android-USB-Mac&type=Date)](https://star-history.com/#CaiJichang212/Android-USB-Mac&Date)
+- **[开发者 / 专业版 README（中文）](./README_DEV.md)** · **[Developer README (English)](./README_DEV_EN.md)**
+- [安全模型与漏洞反馈 (SECURITY.md)](./SECURITY.md) · [技术架构文档 (docs/architecture.md)](./docs/architecture.md) · [需求与设计文档 (docs/README.md)](./docs/README.md)
 
 ---
 
-<a id="license"></a>
-## 📄 开源协议与第三方声明
+## ⭐ 支持项目
 
-- 本项目源代码基于 [MIT License](./LICENSE) 开源。
-- **第三方静态链接声明（`libusb`）**：`HelperDaemon` 静态链接了 [`libusb`](https://github.com/libusb/libusb)（`libusb-1.0.a`），其许可协议为 **GNU Lesser General Public License v2.1 (LGPL-2.1)**。个人从源码编译使用不受影响；若对外分发包含静态链接 `libusb-1.0.a` 的预编译 `HelperDaemon` 二进制文件，需自行遵循 LGPL-2.1 §6 要求（例如随附目标文件或构建脚本以支持接收方重新链接修改后的 `libusb`，并提供 LGPL-2.1 协议文本）。
+如果 **Android-USB-Mac** 帮你的 Mac 摆脱了发烫卡顿的手机热点，欢迎点一颗 **Star ⭐** 支持项目持续更新！
+
+本项目源代码基于 [MIT 协议](./LICENSE) 开源免费。关于静态链接的第三方组件 `libusb`（LGPL-2.1）声明，详见 [专业版 README](./README_DEV.md#license)。

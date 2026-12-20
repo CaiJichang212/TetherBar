@@ -2,10 +2,10 @@
   <img src="./Packaging/AppIcon.png" width="96" height="96" alt="Android-USB-Mac Icon" />
   <h1>Android-USB-Mac</h1>
   <p>
-    <strong>Pure user-space macOS menu bar app for Android USB tethering (RNDIS &amp; CDC-NCM) — zero kext, zero SIP changes, clean TUN VPN coexistence.</strong>
+    <strong>One USB cable. Fast, rock-solid Android internet on your Mac.</strong>
   </p>
   <p>
-    <em>纯用户态 macOS 菜单栏 USB 网络共享工具 · 免 kext、免关 SIP、零冲突兼容任意 TUN 代理与 VPN</em>
+    Ditch hot, battery-draining Wi-Fi hotspots · No SIP changes · Works seamlessly with your VPN or proxy
   </p>
 
   <p>
@@ -13,203 +13,110 @@
   </p>
 
   <p>
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/releases"><img src="https://img.shields.io/badge/Version-v1.0.1-blue?style=flat-square" alt="Version" /></a>
-    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License" /></a>
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/actions/workflows/ci.yml"><img src="https://github.com/CaiJichang212/Android-USB-Mac/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-    <img src="https://img.shields.io/badge/macOS-15.0%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 15.0+" />
-    <img src="https://img.shields.io/badge/Swift-6.1%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6.1+" />
+    <a href="https://github.com/CaiJichang212/Android-USB-Mac/releases/latest"><img src="https://img.shields.io/badge/Download-v1.0.2-blue?style=flat-square" alt="Download v1.0.2" /></a>
+    <img src="https://img.shields.io/badge/macOS-15%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 15+" />
+    <a href="./LICENSE"><img src="https://img.shields.io/badge/Open%20Source-MIT-green?style=flat-square" alt="MIT License" /></a>
     <a href="https://github.com/CaiJichang212/Android-USB-Mac/stargazers"><img src="https://img.shields.io/github/stars/CaiJichang212/Android-USB-Mac?style=flat-square&logo=github" alt="GitHub Stars" /></a>
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/network/members"><img src="https://img.shields.io/github/forks/CaiJichang212/Android-USB-Mac?style=flat-square&logo=git" alt="GitHub Forks" /></a>
   </p>
 
   <p>
+    <a href="#why">Why Use It</a> •
+    <a href="#screenshots">Screenshots</a> •
     <a href="#features">Features</a> •
-    <a href="#architecture">Architecture</a> •
-    <a href="#benchmarks">Comparison</a> •
-    <a href="#quick-start">Quick Start</a> •
-    <a href="#dns-presets">DNS Presets</a> •
-    <a href="#security">Security</a> •
-    <a href="#cli-reference">Scripts &amp; Layout</a> •
-    <a href="#releases">Releases</a> •
-    <a href="#license">License</a>
+    <a href="#download">Download &amp; Setup</a> •
+    <a href="#faq">FAQ</a> •
+    <a href="#dev-docs">For Developers</a>
   </p>
 </div>
 
 ---
 
-> **Elevator pitch**: Plug in your Android phone over USB → bridge via statically linked `libusb-1.0.a` and `feth/BPF` → register a standard macOS Ethernet service at `ServiceOrder[0]` that coexists cleanly with Mihomo/Clash, Surge, sing-box, WireGuard, Tailscale, and direct connections.
+macOS doesn't support Android USB tethering out of the box—plugging in your phone does nothing, and Wi-Fi hotspots **drain your battery, overheat your phone, and drop connections**.
+
+**Android-USB-Mac** is a lightweight macOS menu bar app that gives your Mac stable, wired internet from your Android phone over USB—**without disabling macOS security or installing sketchy kernel drivers**—while keeping your phone charged.
+
+> **Looking for architecture diagrams, source builds, or security details?** Check out the [Developer Edition README (`README_DEV_EN.md`)](./README_DEV_EN.md) ([简体中文](./README_DEV.md)).
+
+<a id="why"></a>
+## ✨ Why Android-USB-Mac?
+
+| Everyday Frustration | With Android-USB-Mac |
+| :--- | :--- |
+| Wi-Fi hotspots overheat your phone and lag | **Plug & go**: Lower latency, rock-solid wired speeds, and your phone charges while connected |
+| Old guides tell you to install `.kext` drivers or disable SIP | **Zero kernel hacks**: Runs purely in user space—your Mac stays completely secure |
+| USB tethering breaks your Wi-Fi or fights with your VPN | **VPN & proxy friendly**: Leaves Wi-Fi untouched and coexists smoothly with Clash / FlClash / Mihomo, Surge, sing-box, WireGuard, and Tailscale |
+| No idea how fast it's running or whether your VPN is active | **Clear at a glance**: Live speeds, total data used, active route, and VPN status right in the menu bar—plus one-click diagnostics |
+| Messy leftover network settings after unplugging | **Clean & tidy**: Automatically cleans up when you unplug or quit |
+
+<a id="screenshots"></a>
+## 📸 Screenshots
+
+| Menu Bar Status | Settings |
+| :---: | :---: |
+| <img src="./asset/运行截图1.png" width="320" alt="Android-USB-Mac menu bar popover showing live speeds, total traffic, RNDIS device, VPN TUN status, and IPv6 protection" /> | <img src="./asset/运行截图2.png" width="320" alt="Android-USB-Mac settings window with general options, DNS presets, IPv6 leak protection, and optional ADB auto-trigger" /> |
+| Live connection status, up/down speed, total data, USB interface, and active VPN/proxy (FlClash shown) | Configure launch at login, USB priority, regional DNS presets, IPv6 leak protection, and optional ADB auto-enable |
 
 <a id="features"></a>
-## ✨ Features
+## 🎯 Key Features
 
-- **Pure User-Space, Zero Kernel Intrusion**: No `.kext` kernel extensions, no SIP weakening, no lowered boot security, and no DriverKit commercial entitlements required.
-- **Dual-Protocol Support (RNDIS + CDC-NCM)**: Bridges Android USB RNDIS through statically linked `libusb-1.0.a` + macOS `feth` / `/dev/bpf*` virtual Ethernet pairs, and natively manages `AppleUSBNCM` (`CDC-NCM`) interfaces while excluding Apple devices and USB-C Ethernet docks/hubs.
-- **Standard L2 Ethernet Service**: Writes the complete `SCPreferences` triad (including `__LINK__`) at `ServiceOrder[0]`, keeping built-in Wi-Fi and other physical Ethernet interfaces completely untouched.
-- **Generic VPN / Proxy TUN Coexistence**: Dynamically detects active `utun` interfaces (split-route or default-route) and attributes the owning app/service; confines private-DNS bypass protection and optional IPv6 leak rules to the `com.apple/com.androidusbmac` `pf` sub-anchor without ever calling `pfctl -d`.
-- **Flexible DNS Presets**: Locale-aware default public DNS (**Global** `1.1.1.1 / 8.8.8.8`, **China** `223.5.5.5 / 119.29.29.29`), **Device DHCP**, or **Custom IPv4 DNS**.
-- **Optional ADB Auto-Trigger**: Reuses `~/.android/adbkey` in user space to attempt enabling USB tethering with a cooldown guard, falling back gracefully to manual toggle prompts when restricted by the phone OS.
-- **Atomic Cleanup & Self-Healing**: Persists state in root-only `state.json` to automatically clean up virtual interfaces, `SCPreferences` services, and `pf` rules across unplug, sleep/wake, or crash recovery.
+- **Native Menu Bar App**: Lives quietly in your top menu bar with instant access to connection health and live transfer speeds.
+- **Broad Android Compatibility**: Supports both common Android USB tethering modes (RNDIS & CDC-NCM) while ignoring USB-C Ethernet docks and Apple devices.
+- **Built for VPN & Proxy Users**: Automatically detects active TUN VPN/proxy clients, offers **Global / China / Device DHCP / Custom** DNS presets, and includes **IPv6 leak protection**.
+- **One-Click Diagnostics**: Something not loading? Click **Run Diagnostics** to quickly pinpoint connection, DNS, or routing issues.
+- **Thoughtful Automation**: Optional **launch at login**, **keep USB as highest network priority**, and **ADB auto-tethering** so you don't have to unlock your phone every time.
 
----
+<a id="download"></a>
+## 🚀 Download & Setup
 
-<a id="architecture"></a>
-## 📐 Architecture & Flow
+### Download the Installer (Recommended)
 
-```mermaid
-flowchart LR
-    Phone["Android Phone\nUSB RNDIS / CDC-NCM"] --> Bridge["CRNDISBridge (C17)\nstatic libusb-1.0.a"]
-    Bridge -->|"feth / BPF"| NetCfg["HelperDaemon (root)\nSCPreferences + pf anchor"]
-    NetCfg -->|"ServiceOrder[0]"| OS["macOS Network Stack\nDirect / Any TUN VPN"]
-    App["AndroidUSBMacApp\nSwiftUI MenuBar"] <-->|"UNIX IPC\nLOCAL_PEERCRED"| NetCfg
-```
+Grab the latest `.dmg` for your Mac from **[GitHub Releases (v1.0.2)](https://github.com/CaiJichang212/Android-USB-Mac/releases/latest)**.
 
----
+### Up and Running in 3 Steps
 
-<a id="benchmarks"></a>
-## ⚡ Comparison
+1. **Install**: Open the `.dmg`, drag `Android-USB-Mac` into **Applications**, and launch it (it asks for admin permission once to set up its helper).
+2. **Plug in**: Connect your Android phone to your Mac with a data-capable USB cable.
+3. **Enable tethering**: On your phone, turn on **Settings → Hotspot & tethering → USB tethering** (or let optional ADB auto-trigger do it for you).
 
-| Dimension | Legacy Driver / Tunnel Approach | Android-USB-Mac |
-| :--- | :--- | :--- |
-| **Kernel & SIP** | Deprecated `.kext` often requiring SIP or boot-security downgrades | Pure user-space; zero `.kext`, zero SIP changes, zero DriverKit certs |
-| **Existing NICs** | Often requires disabling Wi-Fi or rewriting physical routes | Zero changes to built-in Wi-Fi (`en0`/`en1`) or physical Ethernet |
-| **TUN VPN / Proxy** | Custom `utun` fights Surge/Mihomo/WireGuard for routes and DNS | Standard `feth` L2 Ethernet service + scoped `pf` sub-anchor |
-| **Helper Supply Chain** | Dynamic user-writable `libusb.dylib` risks local privilege escalation | Static `libusb-1.0.a` verified via `otool -L` in bundle & CI |
-| **Failure Recovery** | Lingering interfaces, stale services, or altered global `pf` state | `state.json` self-healing & reference-counted `pfctl -X <token>` rollback |
+Within seconds, the status dot turns green—you're online!
 
----
+> **Requirements**: macOS 15.0 (Sequoia) or newer, Apple Silicon or Intel Mac.
 
-<a id="quick-start"></a>
-## 🚀 Quick Start
-
-### 1. Prerequisites
-
-- **OS**: macOS 15.0+ (Sequoia), Apple Silicon (`arm64`) or Intel (`x86_64`)
-- **Toolchain**: Xcode 16.3+ / Swift 6.1+
-- **Dependencies**: `libusb` (static archive `libusb-1.0.a`) and optional `adb` (`brew install android-platform-tools`)
-
-```bash
-brew install libusb
-```
-
-### 2. Build & Bundle
-
-```bash
-# Optional: run unit tests
-swift test
-
-# Build release binaries and bundle /Applications/AndroidUSBMac.app
-Packaging/bundle-app.sh
-```
-
-### 3. Install Privileged Helper (one-time `sudo`)
-
-```bash
-sudo Packaging/install-helper.sh
-```
-
-### 4. Launch
-
-```bash
-open /Applications/AndroidUSBMac.app
-```
-
-Connect your Android device over USB and enable **USB tethering** on the phone. The menu bar app will automatically establish the link and show status, IPv4, primary route, and any active VPN/proxy TUN interface.
-
-> **Custom Signing & Uninstall**:
-> Sign with a Developer ID certificate via `SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" Packaging/bundle-app.sh --arch universal --version 1.0`.
-> To uninstall cleanly, run `sudo Packaging/uninstall-helper.sh && rm -rf /Applications/AndroidUSBMac.app`.
-
----
-
-<a id="dns-presets"></a>
-## 🌐 DNS Presets
-
-When using a TUN-based VPN/proxy on macOS, private RFC 1918 DNS addresses issued by phone DHCP (such as `192.168.x.1`) typically bypass split-route TUN interfaces. Choose from four modes in **Settings**:
-
-| Preset | Servers | Recommended For |
-| :--- | :--- | :--- |
-| **Global Public DNS** | `1.1.1.1`, `8.8.8.8` | Default outside `CN`; works with TUN VPN/proxy clients & direct internet |
-| **China Public DNS** | `223.5.5.5`, `119.29.29.29` | Default for `CN` locale; low-latency local resolution + TUN DNS hijack compatibility |
-| **Device DHCP** | Inherited from phone | Direct tethering when carrier/phone DNS is preferred |
-| **Custom** | User-specified IPv4 list | Corporate, Pi-hole, or custom DNS resolvers |
-
----
-
-<a id="security"></a>
-## 🔒 Security & Privilege Model
-
-- **Strict Process Separation**: Unprivileged menu bar app (`AndroidUSBMacApp`) is isolated from the root `launchd` daemon (`HelperDaemon`).
-- **Static-Link Gate**: `HelperDaemon` is verified via `otool -L` during bundling, installation, and CI to link only `/usr/lib/*` and `/System/Library/*`.
-- **IPC Peer Authentication**: `peer_auth.c` validates every caller with `SOL_LOCAL` + `LOCAL_PEERCRED`, active console user, and `admin` group checks.
-- **Scoped Firewall Boundary**: Only touches the `com.apple/com.androidusbmac` `pf` sub-anchor with reference-counted token rollback — never calls `pfctl -d`.
-
-See [SECURITY.md](./SECURITY.md) for the full privilege boundary, hardening controls, and vulnerability reporting instructions.
-
----
-
-<a id="cli-reference"></a>
-## 🔧 Packaging Scripts & Project Layout
+<a id="faq"></a>
+## ❓ FAQ
 
 <details>
-<summary><strong>Click to expand: Packaging/install flags and repository tree</strong></summary>
-
-| Script | Flags / Purpose |
-| :--- | :--- |
-| `Packaging/bundle-app.sh` | `--arch host\|arm64\|x86_64\|universal` `--output <dir>` `--version <ver>` — Build & bundle `.app` |
-| `Packaging/install-helper.sh` | `[--helper <path>]` — Install & start `com.androidusbmac.helper` |
-| `Packaging/uninstall-helper.sh` | Stop daemon, run `--cleanup-only`, flush `pf` sub-anchor & remove installed files |
-
-```text
-Android-USB-Mac/
-├── Package.swift               # SwiftPM manifest (Swift 6.1, macOS 15+, C17, dynamic libusb prefix)
-├── Sources/
-│   ├── CRNDISBridge/           # C17 static library: RNDIS, async libusb, feth/BPF, peer_auth, TUN owner
-│   ├── SharedIPC/              # Length-prefixed JSON IPC models & config (Codable, Sendable, Equatable)
-│   ├── HelperDaemonCore/       # Privileged daemon logic (Swift 6.1 actor, SCPreferences, pf, probes)
-│   ├── HelperDaemon/           # launchd @main entrypoint
-│   ├── AndroidUSBMacApp/       # SwiftUI MenuBarExtra app & optional ADB trigger
-│   └── RNDISBridgeCLI/         # Standalone CLI PoC for data-plane testing
-├── Tests/                      # Unit tests (CRNDISBridgeTests, SharedIPCTests, HelperDaemonTests)
-├── Packaging/                  # Info.plist, launchd plist, bundle/install/uninstall scripts
-├── docs/                       # Requirements, v3.0 architecture, runbooks & engineering notes
-├── experiments/phase0/         # Minimal kernel/USB verification probes
-├── SECURITY.md                 # Security model & vulnerability reporting
-└── LICENSE                     # MIT License
-```
-
+<summary><strong>1. Do I need to disable SIP (System Integrity Protection)?</strong></summary>
+<p>No. Android-USB-Mac runs entirely in user space—no kernel extensions and no weakened boot security.</p>
 </details>
 
----
+<details>
+<summary><strong>2. Do I need to turn off Wi-Fi on my Mac?</strong></summary>
+<p>No. Your Wi-Fi and physical Ethernet settings are never modified. With "Keep USB as highest network priority" enabled, macOS automatically prefers your phone's USB connection.</p>
+</details>
 
-<a id="releases"></a>
-## 📈 Releases
+<details>
+<summary><strong>3. Which DNS preset should I choose?</strong></summary>
+<p>Use <strong>Global Public DNS (1.1.1.1, 8.8.8.8)</strong> outside China, or <strong>China Public DNS (223.5.5.5, 119.29.29.29)</strong> inside China for fast resolution and smooth compatibility with split-route VPN/proxy apps.</p>
+</details>
 
-| Version | Highlights |
-| :--- | :--- |
-| **`v1.0`** | Initial public release: dual-protocol RNDIS/CDC-NCM user-space bridging, generic TUN ownership detection & multi-region dual probes, four DNS presets, static `libusb-1.0.a` supply-chain hardening, atomic `SCPreferences` / `pf` sub-anchor recovery, bilingual READMEs, and GitHub Actions macOS 15 CI |
+<details>
+<summary><strong>4. How do I completely uninstall it?</strong></summary>
+<p>Run <code>sudo Packaging/uninstall-helper.sh</code> from the repository, then remove <code>/Applications/AndroidUSBMac.app</code>.</p>
+</details>
 
-Documentation: [docs/README.md](./docs/README.md) · [docs/requirements.md](./docs/requirements.md) · [docs/architecture.md](./docs/architecture.md) · [docs/retrospective.md](./docs/retrospective.md)
+<a id="dev-docs"></a>
+## 🔧 Developer Documentation
 
----
+Want the full technical breakdown—architecture, static-linking verification, security model, packaging scripts, or building from source?
 
-## 🤝 Contributing & Support
-
-Run tests and release builds locally:
-
-```bash
-swift test
-swift build -c release --product AndroidUSBMacApp
-swift build -c release --product HelperDaemon
-```
-
-If this project helps you, consider leaving a **Star ⭐** to support ongoing development!
-
-[![Star History Chart](https://api.star-history.com/svg?repos=CaiJichang212/Android-USB-Mac&type=Date)](https://star-history.com/#CaiJichang212/Android-USB-Mac&Date)
+- **[Developer Edition README (English)](./README_DEV_EN.md)** · **[开发者 / 专业版 README（中文）](./README_DEV.md)**
+- [Security Model (SECURITY.md)](./SECURITY.md) · [Architecture (docs/architecture.md)](./docs/architecture.md) · [Docs Index (docs/README.md)](./docs/README.md)
 
 ---
 
-<a id="license"></a>
-## 📄 License & Third-Party Notice
+## ⭐ Support
 
-- This project's source code is licensed under the [MIT License](./LICENSE).
-- **Third-Party Static Linking Notice (`libusb`)**: `HelperDaemon` statically links [`libusb`](https://github.com/libusb/libusb) (`libusb-1.0.a`), which is licensed under the **GNU Lesser General Public License v2.1 (LGPL-2.1)**. Building from source for personal use is unaffected. If you redistribute prebuilt `HelperDaemon` binaries with `libusb-1.0.a` statically linked, you are responsible for complying with LGPL-2.1 §6 (such as providing object files/build scripts allowing recipients to relink with a modified `libusb`, and accompanying LGPL-2.1 license text).
+If **Android-USB-Mac** saves you from overheating Wi-Fi hotspots, consider giving it a **Star ⭐**!
+
+Source code is open-source under the [MIT License](./LICENSE). For third-party static-linking notes regarding `libusb` (LGPL-2.1), see the [Developer Edition README](./README_DEV_EN.md#license).
