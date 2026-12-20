@@ -16,7 +16,7 @@ struct HelperDaemonMain {
 
         if args.contains("--cleanup-only") {
             let semaphore = DispatchSemaphore(value: 0)
-            Task {
+            Task.detached(priority: .userInitiated) {
                 await coordinator.cleanupOnly()
                 semaphore.signal()
             }
