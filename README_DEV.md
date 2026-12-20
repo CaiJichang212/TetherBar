@@ -13,7 +13,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/releases"><img src="https://img.shields.io/badge/Version-v1.0.2-blue?style=flat-square" alt="Version" /></a>
+    <a href="https://github.com/CaiJichang212/Android-USB-Mac/releases"><img src="https://img.shields.io/badge/Version-v1.2-blue?style=flat-square" alt="Version" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License" /></a>
     <a href="https://github.com/CaiJichang212/Android-USB-Mac/actions/workflows/ci.yml"><img src="https://github.com/CaiJichang212/Android-USB-Mac/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <img src="https://img.shields.io/badge/macOS-15.0%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 15.0+" />
@@ -186,6 +186,7 @@ Android-USB-Mac/
 
 | 版本 | 核心里程碑 |
 | :--- | :--- |
+| **`v1.2`** | 重构精简菜单栏弹窗并拆分三标签设置窗口（通用 / 连接详情 / 高级）；优化暂停与未连接状态显示、诊断横幅与告警去重、状态提示按标签页隔离，并细分 ADB 自动开启失败指引 |
 | **`v1.0.2`** | 新增面向个人用户的通俗版双语 README 与实机运行截图，保留开发者专业版文档（`README_DEV.md` / `README_DEV_EN.md`） |
 | **`v1.0.1`** | 新增应用图标与 DMG 打包脚本，优化发布体验 |
 | **`v1.0`** | 首个完整正式版：RNDIS/CDC-NCM 双协议用户态桥接、通用 TUN 归属检测与多区域双探针、四种 DNS 策略预设、静态 `libusb-1.0.a` 供应链加固、`SCPreferences` 与 `pf` 子锚点原子清理自愈、双语文档与 GitHub Actions macOS 15 CI |

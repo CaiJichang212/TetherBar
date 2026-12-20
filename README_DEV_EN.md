@@ -13,7 +13,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/CaiJichang212/Android-USB-Mac/releases"><img src="https://img.shields.io/badge/Version-v1.0.2-blue?style=flat-square" alt="Version" /></a>
+    <a href="https://github.com/CaiJichang212/Android-USB-Mac/releases"><img src="https://img.shields.io/badge/Version-v1.2-blue?style=flat-square" alt="Version" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License" /></a>
     <a href="https://github.com/CaiJichang212/Android-USB-Mac/actions/workflows/ci.yml"><img src="https://github.com/CaiJichang212/Android-USB-Mac/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <img src="https://img.shields.io/badge/macOS-15.0%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 15.0+" />
@@ -186,6 +186,7 @@ Android-USB-Mac/
 
 | Version | Highlights |
 | :--- | :--- |
+| **`v1.2`** | Simplified menu bar popover and split Settings into three tabs (General / Details / Advanced); refined paused/disconnected states, diagnostics banner and warning deduplication, per-tab status messages, and detailed ADB auto-trigger failure guidance |
 | **`v1.0.2`** | Added user-friendly bilingual READMEs with live screenshots while preserving developer editions (`README_DEV.md` / `README_DEV_EN.md`) |
 | **`v1.0.1`** | Added app icon and DMG packaging script for streamlined installation |
 | **`v1.0`** | Initial public release: dual-protocol RNDIS/CDC-NCM user-space bridging, generic TUN ownership detection & multi-region dual probes, four DNS presets, static `libusb-1.0.a` supply-chain hardening, atomic `SCPreferences` / `pf` sub-anchor recovery, bilingual READMEs, and GitHub Actions macOS 15 CI |
