@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
-  <title id="title">TetherBar Logo Symbol (Full Color — Light Surface)</title>
-  <g id="symbol">
-    <path id="bar" fill="#0F172A" d="M 42 34 H 214 A 18 18 0 0 1 232 52 V 80 A 18 18 0 0 1 214 98 H 168 A 6 6 0 0 1 162 92 V 72 A 10 10 0 0 0 152 62 H 104 A 10 10 0 0 0 94 72 V 92 A 6 6 0 0 1 88 98 H 42 A 18 18 0 0 1 24 80 V 52 A 18 18 0 0 1 42 34 Z"/>
-    <path id="tether-plug" fill="#0FA98F" d="M 119 76 H 137 A 8 8 0 0 1 145 84 V 112 H 149 A 8 8 0 0 1 157 120 V 158 L 141 174 V 209 A 13 13 0 0 1 115 209 V 174 L 99 158 V 120 A 8 8 0 0 1 107 112 H 111 V 84 A 8 8 0 0 1 119 76 Z"/>
-  </g>
-</svg>

@@ -186,7 +186,7 @@ TetherBar/
 
 | 版本 | 核心里程碑 |
 | :--- | :--- |
-| **`v1.4.1`** | 重绘品牌 Logo 与 macOS 应用图标（**Docked T** 三段式 USB-C 插接 T 标）：同步更新 `Packaging/AppIcon.png` 与 `Packaging/AppIcon.icns`，并纳入完整品牌视觉资产包 `design/logo-kit/`（矢量母版、菜单栏模板图、多尺寸导出与使用规范） |
+| **`v1.4.1`** | 重绘品牌 Logo 与 macOS 应用图标（**Docked T** 三段式 USB-C 插接 T 标）：同步更新 `Packaging/AppIcon.png` 与 `Packaging/AppIcon.icns` |
 | **`v1.4`** | 品牌正式升级为 **TetherBar**：全量迁移包名、Bundle ID（`com.tetherbar.app`）、Helper（`com.tetherbar.helper`）、Socket（`/var/run/tetherbar.sock`）、`pf` 子锚点（`com.apple/com.tetherbar`）及打包脚本；修复 `HelperDaemon --cleanup-only` 在 Swift 6 `@MainActor` 下与 `DispatchSemaphore.wait()` 死锁的问题 |
 | **`v1.3`** | 重构设置窗口自适应布局（`SettingsFittingFormLayout`），消除切页与折叠时的高度抖动；拆分 ADB 配置行与流量统计子视图，新增原生文件选择器支持挑选自定义 `adb` 路径，并优化实时数字等宽显示、诊断按钮可用态与无动画状态消息刷新 |
 | **`v1.2`** | 重构精简菜单栏弹窗并拆分三标签设置窗口（通用 / 连接详情 / 高级）；优化暂停与未连接状态显示、诊断横幅与告警去重、状态提示按标签页隔离，并细分 ADB 自动开启失败指引 |

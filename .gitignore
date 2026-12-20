@@ -65,6 +65,9 @@ experiments/phase0/.exp3_uuid
 *.swo
 *~
 
+# Local design assets
+design/
+
 # Logs & local environment
 log/
 *.log

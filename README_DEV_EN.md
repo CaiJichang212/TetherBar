@@ -186,7 +186,7 @@ TetherBar/
 
 | Version | Highlights |
 | :--- | :--- |
-| **`v1.4.1`** | Redesigned brand logo and macOS app icon (**Docked T** geometric USB-C mark): updated `Packaging/AppIcon.png` and `Packaging/AppIcon.icns`, and added the full brand asset kit under `design/logo-kit/` (vector masters, menu bar template icons, multi-size exports, and brand guidelines) |
+| **`v1.4.1`** | Redesigned brand logo and macOS app icon (**Docked T** geometric USB-C mark): updated `Packaging/AppIcon.png` and `Packaging/AppIcon.icns` |
 | **`v1.4`** | Rebranded to **TetherBar**: migrated Swift package, Bundle ID (`com.tetherbar.app`), privileged helper (`com.tetherbar.helper`), IPC socket (`/var/run/tetherbar.sock`), `pf` sub-anchor (`com.apple/com.tetherbar`), and packaging scripts; fixed a Swift 6 `@MainActor` + `DispatchSemaphore.wait()` deadlock in `HelperDaemon --cleanup-only` |
 | **`v1.3`** | Refactored Settings window sizing with a custom `SettingsFittingFormLayout` to eliminate tab/disclosure height jitter; extracted ADB config row and traffic section subviews, added a native file picker for custom `adb` executables, and improved monospaced digit rendering, diagnostics button gating, and animation-free status message updates |
 | **`v1.2`** | Simplified menu bar popover and split Settings into three tabs (General / Details / Advanced); refined paused/disconnected states, diagnostics banner and warning deduplication, per-tab status messages, and detailed ADB auto-trigger failure guidance |
